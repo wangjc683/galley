@@ -392,8 +392,12 @@ Post-release follow-up:
 
 Release-scope truth is `git log v0.7.12..HEAD`. Merged since `v0.7.12`:
 the release docs; issue #36, an added model the provider no longer lists
-is removable on its provider card (`7f708ea3`, GUI only), going out as
-`v0.7.13` (release devlog
+is removable on its provider card (`7f708ea3`, GUI only); and the GA
+baseline `d66509b` -> `9c63ffa` with managed patch `0037` (upstream's new
+no-tool retry spares Galley's own closing tags) and "Test model" following
+the engine's new OpenAI request (`d10807a5`, devlog
+[2026-12-07](./devlog/2026-12-07-ga-upstream-upgrade-d66509b-to-9c63ffa.md)).
+Both go out as `v0.7.13` (release devlog
 [2026-12-07](./devlog/2026-12-07-v0.7.13-release.md)).
 
 **Owed from the `v0.7.12` smoke** (the list is in the release devlog). The
