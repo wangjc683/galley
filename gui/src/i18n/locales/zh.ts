@@ -1069,6 +1069,7 @@ export const zhCopy = {
       keyNeedsResave: "这个服务商的密钥需要重新保存。",
       addManually: "手动添加",
       availableModels: "可添加模型",
+      notInProviderList: "服务商未列出",
       noMatchingModels: "没有匹配的模型。",
       visibleOptionsHint: (count: number) =>
         `已显示前 ${count} 个，继续输入可缩小范围。`,

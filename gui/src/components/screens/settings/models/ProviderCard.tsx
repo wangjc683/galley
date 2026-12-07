@@ -51,10 +51,11 @@ import type { ModelDraftState, ProbeAction, ProbeState } from "./types";
  * list toggles both ways (enable, and remove with the same inline
  * confirm as "我的模型"; the default model stays non-removable). Per-model
  * *arrangement* (order / default / edit / test) lives in the "我的模型"
- * list above; this card deliberately does not duplicate it. Read-only
- * 「已添加」 chips appear only for what the list can't show: every added
- * model while there is no list to show them in, or the ones the list
- * doesn't contain.
+ * list above; this card deliberately does not duplicate it. Added models
+ * the provider's list doesn't contain lead that list as rows of their
+ * own, marked 「服务商未列出」, so every added model can be removed here
+ * (galley#36). Read-only 「已添加」 chips appear only while there is no
+ * list to show the added models in.
  */
 export function ProviderCard({
   provider,
@@ -157,26 +158,43 @@ export function ProviderCard({
     () => new Map(models.map((item) => [item.model, item])),
     [models],
   );
+  // With a list, the added models it lacks — typed by hand, or retired by
+  // the provider since (galley#36) — lead it as rows of their own, with
+  // the same 已添加 / 移除 toggle as every other row, so nothing added is
+  // left without a way out on this card.
+  const unlistedModels =
+    modelOptions.length > 0
+      ? models.filter((item) => !modelOptions.includes(item.model))
+      : [];
+  const listRows: DetectedListRow[] = [
+    ...unlistedModels.map((item) => ({
+      key: `unlisted:${item.id}`,
+      modelName: item.model,
+      record: item,
+      unlisted: true,
+    })),
+    ...modelOptions.map((option) => ({
+      key: option,
+      modelName: option,
+      record: enabledModelsByName.get(option),
+      unlisted: false,
+    })),
+  ];
   const normalizedFilter = modelFilter.trim().toLowerCase();
-  const filteredOptions = modelOptions.filter((option) =>
-    option.toLowerCase().includes(normalizedFilter),
+  const filteredRows = listRows.filter((row) =>
+    row.modelName.toLowerCase().includes(normalizedFilter),
   );
-  const visibleOptions = filteredOptions.slice(0, 80);
-  // The 「已添加」 chips cover what the 可添加模型 list can't: with a list,
-  // only the added models it lacks (typed by hand); without one (ChatGPT
-  // not signed in, missing key, failed / empty read, not read yet), all
-  // of them. While a first read is in flight the answer isn't known yet,
-  // so nothing shows rather than every chip flashing up and vanishing as
-  // the list lands.
+  const visibleRows = filteredRows.slice(0, 80);
+  // The 「已添加」 chips stand in for the list while there is none to show
+  // the added models in (ChatGPT not signed in, missing key, failed /
+  // empty read, not read yet). While a first read is in flight the answer
+  // isn't known yet, so nothing shows rather than every chip flashing up
+  // and vanishing as the list lands.
   const listPending =
     modelOptions.length === 0 &&
     modelProbeState.kind === "loading" &&
     modelProbeState.action === "model-list";
-  const chipModels = listPending
-    ? []
-    : modelOptions.length > 0
-      ? models.filter((item) => !modelOptions.includes(item.model))
-      : models;
+  const chipModels = listPending || modelOptions.length > 0 ? [] : models;
   // Header clicks while this card's editor is open are routed by the
   // page (close the editor; a dirty one refuses), so `open` still
   // follows the editor.
@@ -450,32 +468,26 @@ export function ProviderCard({
                 </div>
                 <ScrollFade maxHeightClass="max-h-[260px]">
                   <div className="divide-y divide-line">
-                    {visibleOptions.length === 0 && (
+                    {visibleRows.length === 0 && (
                       <EmptyRow text={copy.noMatchingModels} />
                     )}
-                    {visibleOptions.map((option) => {
-                      const enabledModel = enabledModelsByName.get(option);
-                      return (
-                        <DetectedModelRow
-                          key={option}
-                          modelName={option}
-                          enabled={!!enabledModel}
-                          canRemove={
-                            !!enabledModel && enabledModel.id !== defaultModelId
-                          }
-                          saving={saving}
-                          onEnable={() => onEnableDetectedModel(option)}
-                          onRemove={() =>
-                            enabledModel && onRemoveDetectedModel(enabledModel)
-                          }
-                        />
-                      );
-                    })}
+                    {visibleRows.map(({ key, modelName, record, unlisted }) => (
+                      <DetectedModelRow
+                        key={key}
+                        modelName={modelName}
+                        unlisted={unlisted}
+                        enabled={!!record}
+                        canRemove={!!record && record.id !== defaultModelId}
+                        saving={saving}
+                        onEnable={() => onEnableDetectedModel(modelName)}
+                        onRemove={() => record && onRemoveDetectedModel(record)}
+                      />
+                    ))}
                   </div>
                 </ScrollFade>
-                {filteredOptions.length > visibleOptions.length && (
+                {filteredRows.length > visibleRows.length && (
                   <div className="text-ui-tertiary text-ink-muted">
-                    {copy.visibleOptionsHint(visibleOptions.length)}
+                    {copy.visibleOptionsHint(visibleRows.length)}
                   </div>
                 )}
               </div>
@@ -538,8 +550,19 @@ function ProviderActionsMenu({
   );
 }
 
+/** One row of the 可添加模型 list: a model the provider lists, or an
+ * added model it doesn't (`unlisted`, always added). */
+type DetectedListRow = {
+  key: string;
+  modelName: string;
+  /** The added model this row stands for; none = not added yet. */
+  record: ManagedModelRecord | undefined;
+  unlisted: boolean;
+};
+
 function DetectedModelRow({
   modelName,
+  unlisted,
   enabled,
   canRemove,
   saving,
@@ -547,6 +570,7 @@ function DetectedModelRow({
   onRemove,
 }: {
   modelName: string;
+  unlisted: boolean;
   enabled: boolean;
   canRemove: boolean;
   saving: boolean;
@@ -560,8 +584,20 @@ function DetectedModelRow({
   return (
     <div className="px-2.5 py-1.5">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0 flex-1 truncate font-mono text-ui-meta text-ink">
-          {modelName}
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="min-w-0 truncate font-mono text-ui-meta text-ink">
+            {modelName}
+          </span>
+          {/* Quiet words after the name, the 我的模型 row's provider
+              grammar: why this row sits outside the provider's order. */}
+          {unlisted && (
+            <span className="shrink-0 text-ui-meta text-ink-muted/80">
+              <span aria-hidden className="mr-2">
+                ·
+              </span>
+              {copy.notInProviderList}
+            </span>
+          )}
         </div>
         {enabled ? (
           canRemove ? (

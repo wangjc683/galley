@@ -1039,6 +1039,7 @@ export const enCopy: AppCopy = {
       keyNeedsResave: "This provider needs its API key saved again.",
       addManually: "Add manually",
       availableModels: "Available models",
+      notInProviderList: "Not listed by provider",
       noMatchingModels: "No matching models.",
       visibleOptionsHint: (count) =>
         `Showing the first ${count}; keep typing to narrow the list.`,
