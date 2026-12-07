@@ -317,6 +317,18 @@ fn set_aside_path(memory_dir: &Path) -> io::Result<PathBuf> {
         })
 }
 
+/// The managed GA code root (`managed-ga/code`, the managed runner's
+/// `--ga-path`), resolved without [`ensure_for_app`]'s writes: the
+/// one-shot "Test model" process (`crate::managed_model_probe`) reads the
+/// code and touches no state.
+pub fn code_root_for_app(app: &AppHandle) -> std::io::Result<PathBuf> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e))?;
+    Ok(resolve_resource_root(&resource_dir).join("code"))
+}
+
 pub fn bridge_cwd_for_app(app: &AppHandle) -> std::io::Result<PathBuf> {
     if cfg!(debug_assertions) {
         Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))

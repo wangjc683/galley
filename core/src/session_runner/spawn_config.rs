@@ -167,6 +167,19 @@ pub async fn resolve_spawn_args(
     })
 }
 
+/// The interpreter a managed session runner gets from the stored prefs
+/// ([`resolve_spawn_args`]' managed branch without the GUI's override):
+/// the bundle in a packaged build, the configured one in a dev build. The
+/// one-shot engine processes of "Test model" and the model list
+/// (`crate::managed_model_probe`) start with it too.
+pub(crate) async fn managed_python(
+    galley: &SqliteGalley,
+    env: &dyn SpawnEnv,
+) -> Result<String, SessionRunnerError> {
+    let config = stored_config_for_python(galley).await;
+    resolve_python(&config, RuntimeKind::Managed, Some(env))
+}
+
 /// The stored `ga_config`, read the way the GUI's `hydratePrefs` reads
 /// it: missing, unreadable, or without a `gaPath` means "no config" and
 /// the defaults apply.

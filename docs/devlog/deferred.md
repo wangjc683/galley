@@ -1573,7 +1573,7 @@
 
 ## 「测试模型」改走内核进程
 
-- **状态**：进行中（2026-12-07 升基线到 `9c63ffa` 时启动信号触发，JC：「1 可以开始做」；票 `.scratch/model-test-via-engine/issues/01-model-test-via-engine.md`。之前：2026-11-17 JC 按推荐先把测试请求的头对齐成内核的并用测试锁住，这一条等信号；当时的票已随 v0.7.9 删掉，经过见 [devlog](./2026-11-17-official-apis-no-impersonation.md)）。
+- **状态**：已做（2026-12-07，票 `.scratch/model-test-via-engine/issues/01-model-test-via-engine.md`，[devlog](./2026-12-07-model-test-via-engine.md)；下面的「还剩的差异」「启动信号」「方案」是做之前的记录，列表也并进了内核进程。还待定的只有「待定」一条）。做之前：进行中（2026-12-07 升基线到 `9c63ffa` 时启动信号触发，JC：「1 可以开始做」。之前：2026-11-17 JC 按推荐先把测试请求的头对齐成内核的并用测试锁住，这一条等信号；当时的票已随 v0.7.9 删掉，经过见 [devlog](./2026-11-17-official-apis-no-impersonation.md)）。
 - **提出**：2026-11-17。「测试模型」是 Core 自己拼的一个请求（`core/src/managed_model_probe.rs`），对话是内核发的另一个请求。当天发现两边的请求头不一样，带 Claude Code 标识的请求花不了订阅附带的 API 额度；头对齐之后，请求体仍然不一样。
 - **还剩的差异**（票 01 之后）：
   - 请求体：系统提示词、思考与推理强度、`cache_control`、开着透传时的 Claude Code 系统提示词，测试请求都不带。

@@ -246,20 +246,28 @@ pub(crate) async fn reorder_managed_models(
     Ok(())
 }
 
+/// The provider's model list. For every provider but the ChatGPT one it
+/// comes from a one-shot engine process (`managed_model_probe`), so the
+/// app handle is needed to find the managed runtime; the GUI's arguments
+/// and the result are as they were.
 #[tauri::command]
 pub(crate) async fn list_managed_model_options(
+    app: tauri::AppHandle,
     input: ManagedModelProbeInput,
 ) -> std::result::Result<api::ManagedModelListResult, String> {
-    managed_model_probe::list_models(input)
+    managed_model_probe::list_models(&app, input)
         .await
         .map_err(stringify_error)
 }
 
+/// "Test model" (with a model) or the model list (without one), through
+/// the same one-shot engine process.
 #[tauri::command]
 pub(crate) async fn test_managed_model_connection(
+    app: tauri::AppHandle,
     input: ManagedModelProbeInput,
 ) -> std::result::Result<api::ManagedModelConnectionResult, String> {
-    managed_model_probe::test_connection(input)
+    managed_model_probe::test_connection(&app, input)
         .await
         .map_err(stringify_error)
 }

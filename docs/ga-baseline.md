@@ -1564,17 +1564,17 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     `` ```\n{format_error(e)}\n``` `` to `done`, which the safety net
     lifts into its runtime error.
 18. `llmcore.auto_make_url` (2026-10-01, galley#32; managed patch `0027`).
-    Core's connection / model-list probe (`core/src/managed_model_probe.rs`,
-    `has_version_segment`) builds endpoints by the same rule the engine uses,
-    so "test connection passes" means the engine will hit the same URL.
     `0027` widens the engine's version-segment regex to
-    `/v\d+[a-z0-9]*(/|$)` (Gemini's `/v1beta/openai/`); the Rust side matches.
-    `runner/tests/test_managed_ga_url.py` parses the Rust case table and runs
-    it against the payload's `auto_make_url`, so the two sides cannot drift
-    silently. Re-check on upgrade: whether upstream changed `auto_make_url`
-    (if it fixed version qualifiers, drop `0027` and keep the shared test
-    green); known gap outside this item: Core strips a trailing `/models` /
-    `/responses` / `/messages` before joining, the engine does not.
+    `/v\d+[a-z0-9]*(/|$)` (Gemini's `/v1beta/openai/`). Until 2026-12-07
+    Core's connection / model-list probe built endpoints by a Rust copy of
+    this rule; since then "Test model" and the model list run in the engine
+    (item 25) and call `auto_make_url` themselves (the model list on the
+    base without a trailing `/chat/completions` / `/responses` /
+    `/messages`, `runner/managed_model_probe.py`'s `models_url`), and Core
+    keeps no copy. `runner/tests/test_managed_ga_url.py` runs its cases
+    against the payload's `auto_make_url`. Re-check on upgrade: whether
+    upstream changed `auto_make_url` (if it fixed version qualifiers, drop
+    `0027` and keep that test green).
 19. Galley's WeChat conversation over upstream's transport (2026-10-10,
     `.scratch/wechat-ux/`, [devlog](./devlog/2026-10-10-wechat-conversation-ux.md);
     managed runtime only, no managed patch). `runner/im_wechat.py`
@@ -1714,84 +1714,54 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     payload's own `run()` / `agent_runner_loop` / `plugins.hooks` in a child
     process). If it fails, the note goes upstream's way again (the merge
     round reads the file first), nothing breaks.
-25. What "Test model" sends (2026-11-17, devlog
-    `2026-11-17-official-apis-no-impersonation.md`;
-    managed runtime, both protocols; managed patches `0032`, `0033` and
-    `0007`). Headers alone can decide whether a request succeeds: on
-    2026-11-17 the official Anthropic API refused a subscription's API credit
-    to a request that said it was Claude Code, and the official OpenAI API
-    refused an organization enrolled in a ChatGPT subscription's API credit
-    to a request that said it was Codex. So Core's "Test model" and model-list
-    probe (`core/src/managed_model_probe.rs`), which cannot run the engine,
-    sends the headers the engine sends for the same provider and model, from
-    one block of `ENGINE_*` constants. Anthropic protocol:
-    `NativeClaudeSession.native_ua`; `raw_ask`'s `beta_parts` in order and
-    its `[1m]` handling (the suffix stripped from the model id,
-    `context-1m-2025-08-07` inserted at index 1); the fixed headers
-    (`anthropic-version`, `anthropic-dangerous-direct-browser-access`,
-    `Accept`); and where the request says it is Claude Code (every host but
-    `api.anthropic.com`, `0032`) `x-app`, the `X-Stainless-*` set, a fresh
-    `X-Claude-Code-Session-Id` and the body's `metadata.user_id` in the
-    engine's format. Toward the official host both sides send Galley's own
-    user agent (the engine's `_chatgpt_plan_user_agent()` from `0007`,
-    Core's `chatgpt_siwc::galley_user_agent()`). OpenAI protocol:
-    `NativeOAISession.native_ua` and `_openai_stream`'s `originator`. Since
-    `9c63ffa` (upstream `c756c46`) `native_ua` is a template filled per
-    machine, `codex_exec/0.172.0 ({_CODEX_UA_OS}) …`; Core keeps the template
-    (`ENGINE_OPENAI_USER_AGENT`, `{os}` in place of the f-string field) and
-    fills it the way the bundled Python 3.11 does (`engine_codex_ua_os`:
-    `uname`'s sysname, version and machine on macOS and Linux; on Windows
-    `RtlGetVersion`'s `major.minor.build`, which is what `ver` gives
-    `platform.version()`, and `PROCESSOR_ARCHITEW6432` /
-    `PROCESSOR_ARCHITECTURE` for the machine; the architecture normalized as
-    upstream: `amd64` / `x86_64` in any case → `x86_64`, else lowercased).
-    A Responses request also carries the five headers
-    `_codex_client_metadata` adds (`x-codex-beta-features` fixed;
-    `session-id` and `thread-id` the cache key, `x-codex-window-id` the key
-    with `:0`, `x-client-request-id` a fresh UUID; Core draws a fresh key
-    per probe, `apply_codex_responses_headers`) and `"store": false`
-    (`ENGINE_RESPONSES_STORE`). Toward `api.openai.com` for a provider other
-    than the ChatGPT one (`0033`) both sides send Galley's own user agent and
-    none of `originator`, the five headers or `client_metadata` (the probe's
-    never had it). The host test is the Anthropic rule's, shared
-    in Core (`is_official_host`); the ChatGPT provider (the engine's
-    `codex_backend`, Core's `chatgpt_siwc`) is left out by name. The
-    engine sends each class's `native_ua` because Galley never sets
-    `user_agent` and `NativeClaudeSession.__init__` swaps `default_ua` for
-    it; `default_ua` itself never goes out.
-    `runner/tests/test_managed_ga_probe_parity.py` reads the Rust constants
-    with regular expressions and the payload's `llmcore.py` with `ast`
-    (without importing it) and compares them item by item. Re-check on
-    upgrade: run that test. When it fails, its message names the Rust
-    constant to update, and updating it is the whole fix; a header upstream
-    adds fails it too, and is then mirrored in `apply_probe_headers` (a
-    Responses fingerprint header in `apply_codex_responses_headers`). Since
-    `9c63ffa` it also compares `_CODEX_UA_OS`'s expression with the formula
-    Core implements, the headers `_codex_client_metadata` writes (by value
-    kind: literal, cache key, key with `:0`, fresh UUID), its two early
-    returns (the ChatGPT sign-in, `0033`'s host test) and the Responses
-    `store`; the Rust tests check that the user agent's OS part is what
-    `uname` (or `RtlGetVersion`) says on the machine running them. The
-    OpenAI protocol's API follows the engine too: when a model's effective
-    `api_mode` is `responses` (the engine's `_openai_stream` then posts to
-    `auto_make_url(api_base, "responses")`), "Test model" posts a minimal
-    Responses body to the `responses` endpoint: `input` as
-    `_to_responses_input` writes one user message, the tool as
-    `_prepare_oai_tools(tools, "responses")` writes it, `stream: false`,
-    `max_output_tokens: 16`; any other value keeps Chat Completions. Rust unit
-    tests hold that shape, not the parity test: on upgrade, check that the
-    engine still picks the endpoint by `api_mode` and that those two
-    functions still write those shapes. Not covered, on purpose: OpenAI's
-    `Accept: text/event-stream` (the engine streams, the probe does not);
-    the rest of the request body (system prompt, thinking and effort,
-    `cache_control`, passthrough's Claude Code system prompt; a Responses
-    body leaves out `reasoning`, `instructions`, `prompt_cache_key`,
-    `client_metadata` and `include`; `client_metadata` only repeats the
-    header ids plus a turn-metadata JSON, and was left out before
-    `9c63ffa` too); `show_thinking`'s shorter beta list (Galley never sets
-    the key); the URL rule (item 18) and the choice
-    of auth header; a `user_agent` in a model's config (Settings cannot set
-    one). The ChatGPT provider has its own probe (`core/src/chatgpt_siwc/`).
+25. What "Test model" and the model list send (2026-11-17, devlog
+    `2026-11-17-official-apis-no-impersonation.md`; since 2026-12-07 devlog
+    `2026-12-07-model-test-via-engine.md`; managed runtime, both protocols).
+    Headers alone can decide whether a request succeeds: on 2026-11-17 the
+    official Anthropic API refused a subscription's API credit to a request
+    that said it was Claude Code, and the official OpenAI API refused one
+    that said it was Codex. So "Test model" has to send what a conversation
+    sends. From 2026-11-17 to 2026-12-07 Core mirrored the engine's headers
+    in Rust constants that a parity test held to the payload, and every
+    baseline upgrade had to update the mirror. Since 2026-12-07 "Test model"
+    and the model list run in a one-shot engine process,
+    `runner/managed_model_probe.py`, which `core/src/managed_model_probe/engine.rs`
+    starts like a managed runner (one process per call, the request on
+    stdin, no state root, killed after 30 s). The session comes from
+    `managed_runtime.managed_model_config_from_dict` and
+    `llmcore.resolve_session`, the request from its `raw_ask`. What the
+    process reads or swaps, inside itself only:
+    - `llmcore.resolve_session(name, cfg)` and the session attributes the
+      test sets or reads: `max_retries`, `connect_timeout`, `read_timeout`,
+      `max_tokens`, `tools`, `system`, `api_mode` (`NativeOAISession`),
+      `thinking_type` / `thinking_budget_tokens`, `api_base`, `proxies`,
+      `verify`, and `active_response`, whose `status_code` tells an HTTP
+      failure from one that got no answer;
+    - `llmcore._stream_with_retry(sess, url, headers, payload, parse_fn)`,
+      swapped for the one call to note the URL and headers (for the model
+      list, without sending), and its error chunks
+      (`!!!Error: HTTP {code}: {body}`, `!!!Error: {Type}: {e}`,
+      `ConnectionError: empty response` after a 2xx with no content), which
+      Core turns into the GUI's wording;
+    - `llmcore.NativeToolClient._thinking_prompt()`, the test's only system
+      prompt;
+    - `llmcore.STATS` (`inp` / `out`) for the usage it reports;
+    - `llmcore.auto_make_url` (item 18) and `llmcore.requests` for the
+      list's `GET`.
+    Re-check on upgrade: run `runner/tests/test_managed_model_probe.py`. It
+    holds the test's request to a conversation's first step under the same
+    config (`resolve_client`, `chat`): the same URL, the same headers, a
+    body that differs only in the cap field, `tools` and the system prompt;
+    and the list's headers to that request's headers less `Content-Type`
+    and `Accept`. Both sides run the payload's `llmcore.py`, so a header or
+    body field upstream adds needs no change here. The test fails when the
+    probe stops sending what a conversation sends or when one of the seams
+    above moves (a renamed `_stream_with_retry`, a `raw_ask` that no longer
+    goes through it, a new error chunk format); the fix is then in
+    `runner/managed_model_probe.py`. Not covered, on purpose: the system
+    prompt (the engine's action protocol only, not GA's and Galley's) and
+    the output cap (the least each API takes). The ChatGPT provider keeps
+    Core's own probe (`core/src/chatgpt_siwc/`).
 26. What the engine sends back of a conversation toward the official
     Anthropic API (2026-11-17, `.scratch/opus-5-5-thinking-history-check/`;
     managed runtime, Anthropic protocol; managed patch `0034`). The official

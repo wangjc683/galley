@@ -148,20 +148,10 @@ qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
 
 # Windows-only: restore drop shadow when we run with native decorations off
 # (Galley's TopBar acts as custom chrome on Win; see lib.rs setup hook).
-# Mac builds never fetch or compile this crate. `Wdk_System_SystemServices`
-# and `Win32_System_SystemInformation`: "Test model" reads Windows' version
-# (`RtlGetVersion`) for the engine's Codex user agent
-# (`managed_model_probe.rs`, `platform_uname`).
+# Mac builds never fetch or compile this crate.
 [target.'cfg(target_os = "windows")'.dependencies]
 window-shadows-v2 = "0.1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Memory", "Wdk_System_SystemServices", "Win32_System_SystemInformation"] }
-
-# Unix: `uname`, for the engine's Codex user agent in "Test model"
-# (`managed_model_probe.rs`, `platform_uname`): its version field is what
-# the engine's `platform.version()` reads. Already in the lockfile through
-# tokio and others, so no new crate.
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Memory"] }
 
 # Release profile for the shipped desktop app. Defaults are opt-level=3 with
 # no LTO, codegen-units=16, no stripping — fine for iteration, suboptimal for

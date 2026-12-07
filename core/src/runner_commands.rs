@@ -183,26 +183,30 @@ fn err_to_json<T: Serialize + std::fmt::Display>(e: T) -> String {
     serde_json::to_string(&e).unwrap_or_else(|_| e.to_string())
 }
 
+/// The managed runner's model config (`GALLEY_MANAGED_MODEL_CONFIG_JSON`),
+/// read by `runner/managed_runtime.py` (`managed_model_config_from_dict`).
+/// "Test model" and the model list hand one model of it to their one-shot
+/// engine process on stdin (`crate::managed_model_probe`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ManagedRuntimeModelConfig {
-    schema_version: u32,
-    models: Vec<ManagedRuntimeModel>,
+pub(crate) struct ManagedRuntimeModelConfig {
+    pub(crate) schema_version: u32,
+    pub(crate) models: Vec<ManagedRuntimeModel>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ManagedRuntimeModel {
-    display_name: String,
-    protocol: ManagedModelProtocol,
-    auth_kind: ManagedModelAuthKind,
-    api_base: String,
-    model: String,
-    api_key: String,
-    api_key_ref: String,
+pub(crate) struct ManagedRuntimeModel {
+    pub(crate) display_name: String,
+    pub(crate) protocol: ManagedModelProtocol,
+    pub(crate) auth_kind: ManagedModelAuthKind,
+    pub(crate) api_base: String,
+    pub(crate) model: String,
+    pub(crate) api_key: String,
+    pub(crate) api_key_ref: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    credential_ipc: Option<credential_ipc::CredentialIpcConfig>,
-    advanced_options: serde_json::Value,
+    pub(crate) credential_ipc: Option<credential_ipc::CredentialIpcConfig>,
+    pub(crate) advanced_options: serde_json::Value,
 }
 
 /// Whether a stored credential lets a model run. A ChatGPT model needs a

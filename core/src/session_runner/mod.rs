@@ -74,6 +74,7 @@ pub use replay::{
     ReplayAttachment, ReplayRow, ReplayTimeouts, RUNNER_HISTORY_REPLAY_EVENT,
 };
 
+pub(crate) use spawn_config::managed_python;
 pub use spawn_config::{
     resolve_spawn_args, resolve_user_python, GaConfigPref, SpawnEnv, SpawnRequest,
 };

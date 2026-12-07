@@ -218,9 +218,10 @@ providers and the ChatGPT provider never carried it (OpenAI's own counterpart,
 Codex identity, is the next section).
 
 The engine applies the rule in `NativeClaudeSession.raw_ask` (managed patch
-`0032`, see the [patch ledger](../../managed-ga/patches/manifest.md)), the
-probe in `core/src/managed_model_probe.rs`, for both "Test model" and the
-model list. The rule is the managed (bundled) runtime's only: attach mode
+`0032`, see the [patch ledger](../../managed-ga/patches/manifest.md)).
+"Test model" and the model list follow it because they run in the engine
+(since 2026-12-07, see [Test model and the model list](#test-model-and-the-model-list)).
+The rule is the managed (bundled) runtime's only: attach mode
 runs the user's own GenericAgent checkout, which Galley does not patch, and
 its requests are unchanged.
 
@@ -283,40 +284,69 @@ the fingerprint headers.
 
 The engine applies the rule in `_openai_stream` and `_codex_client_metadata`
 (managed patch `0033`, see the
-[patch ledger](../../managed-ga/patches/manifest.md)), the probe in
-`core/src/managed_model_probe.rs` for "Test model" and the model list, both
-modes. Managed runtime only, as above. Which marker the API actually objects
-to was not isolated: the whole set goes.
+[patch ledger](../../managed-ga/patches/manifest.md)); "Test model" and the
+model list follow it by running in the engine, as above. Managed runtime only,
+as above. Which marker the API actually objects to was not isolated: the whole
+set goes.
 
-"Test model" and the model list send the headers a conversation sends, for
-the same provider and model (since 2026-11-17): for the Anthropic protocol
-the engine's user agent, betas (in order, with the engine's `[1m]` handling:
-the suffix stripped from the model id and `context-1m-2025-08-07` inserted),
-`anthropic-version`, `anthropic-dangerous-direct-browser-access` and `Accept`,
-plus, where the request says it is Claude Code, `x-app`, a fresh
-`X-Claude-Code-Session-Id`, the `X-Stainless-*` set and the body's
-`metadata.user_id`; for the OpenAI protocol the engine's `User-Agent` and
-`originator`, and on a Responses request the engine's five Codex fingerprint
-headers and `store: false` (since GA baseline `9c63ffa`), or toward the
-official host Galley's user agent alone. Since `9c63ffa` the engine's OpenAI
-user agent names this machine's OS (`platform.system()`,
-`platform.version()` and the architecture); Core fills the same template the
-same way. Core keeps the engine's values as constants that
-`runner/tests/test_managed_ga_probe_parity.py` holds to the payload (coupling
-point 25 in [the GA baseline](../ga-baseline.md)). Not aligned: OpenAI's
-`Accept: text/event-stream` (the engine streams, the probe does not) and the
-rest of the body, `client_metadata` included.
+### Test model and the model list
 
-For the OpenAI protocol, "Test model" also calls the API a conversation calls
-(since 2026-11-17): when the model's effective `api_mode` is `responses`, it
-posts a minimal Responses request (`model`, one user message as `input`, the
-probe tool in Responses' function shape, `stream: false`,
-`max_output_tokens: 16`) to the `responses` endpoint, which the engine reaches
-by the same URL rule; any other value, or none, keeps the Chat Completions
-request to `chat/completions`. Some models refuse function tools on Chat
-Completions (`gpt-6.1-sol` on the official API asks for `/v1/responses`), so
-a Chat-only test failed for a model whose conversations worked. The model list
-does not change.
+Since 2026-12-07 (devlog
+[model test via the engine](../devlog/2026-12-07-model-test-via-engine.md))
+"Test model" and the model list of every managed provider but the ChatGPT one
+run in a one-shot engine process, `runner/managed_model_probe.py`, one process
+per click. Core (`core/src/managed_model_probe.rs`, `engine.rs`) starts it the
+way it starts a managed runner: the same Python, the managed code root as
+`--ga-path`, Galley's bridge directory as the working directory,
+`PYTHONDONTWRITEBYTECODE=1`, `GALLEY_RUNTIME_KIND=managed`, no console window
+on Windows. It writes one request on stdin, the one-model runner config the
+runner gets for that model (effective `advancedOptions`, the secret in
+`apiKey`), and kills the process if it has not answered in 30 seconds. No state
+root is passed and the process writes nothing.
+
+The process builds the session the way a conversation does
+(`managed_model_config_from_dict`, then `llmcore.resolve_session`), so the
+request carries what the engine sends for that model: URL, headers (the
+identity rules above, the `[1m]` beta, the Codex fingerprint headers),
+streaming, thinking and effort, `cache_control`, `client_metadata`, `store`.
+A baseline upgrade that changes the engine's request changes the test with
+it, and Core keeps no copy of the engine's headers or URL rule.
+
+"Test model" sends one user message (`ping`) through the session's `raw_ask`
+and changes only what bounds its cost and time:
+
+- no retries, connect timeout at most 10 s, read timeout at most 20 s;
+- the least output cap the API takes: 16 on Responses (`max_output_tokens`
+  below 16 is a 400), the thinking budget plus one on an Anthropic model with
+  `thinking_type: enabled`, otherwise 1. Where a provider sets a floor of its
+  own (some relays bill at least 16), the reply can be longer. A 400 that
+  names the cap field goes once more without a cap, as a conversation sends
+  it;
+- one minimal tool (`ping`, no parameters) in the engine's own tool format,
+  because every real request carries tools;
+- the system prompt is the engine's own action protocol only, not GA's and
+  Galley's long one. This is the one difference from a conversation kept on
+  purpose: a test should not cost a full system prompt.
+
+A 2xx reply with no content (the one token went to reasoning) counts as a
+pass. `runner/tests/test_managed_model_probe.py` holds the test's request to
+a conversation's first step for the same config: same URL, same headers, a
+body that differs only in the cap, the tools and the system prompt.
+
+The model list builds the same session's request, does not send it, and sends
+its headers without `Content-Type` and `Accept` on a `GET` to
+`auto_make_url(base, "models")`, the base taken without a trailing
+`/chat/completions`, `/responses` or `/messages`. The engine itself never
+lists models. Ids come from `data` or `models` (`id`, else `name`), sorted and
+deduplicated; a non-2xx answer reads 「无法获取模型列表，可手动添加（HTTP …）」
+and the GUI treats a 404 or a non-JSON body as "add models by hand".
+
+Errors keep their wording: an HTTP error reads 「模型测试失败（HTTP {status}:
+{body}）」; a request that got no answer reads `model test request failed:`
+followed by `operation timed out`, `dns error: …` or `connection refused` and
+the engine's own text, the words the GUI sorts by
+(`managedModelProbeErrorMessage`). The ChatGPT provider keeps Core's own
+requests (below).
 
 ### ChatGPT (Sign in with ChatGPT)
 

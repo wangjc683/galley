@@ -140,7 +140,19 @@ def managed_model_config_from_env() -> dict[str, Any]:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
         raise RuntimeError(f"Galley managed model config is invalid JSON: {e}") from e
-    models = data.get("models")
+    return managed_model_config_from_dict(data)
+
+
+def managed_model_config_from_dict(data: Any) -> dict[str, Any]:
+    """Build GA-style mykey entries from Galley's model config, already
+    parsed: the object Core serializes from `ManagedRuntimeModelConfig`
+    (`core/src/runner_commands.rs`). Every managed runner gets it in
+    `GALLEY_MANAGED_MODEL_CONFIG_JSON` (`managed_model_config_from_env`);
+    the one-shot "Test model" process gets one model of it on stdin
+    (`runner/managed_model_probe.py`). One entry per usable model, keyed
+    `native_claude_config_<i>` / `native_oai_config_<i>` (the key picks
+    llmcore's session class)."""
+    models = data.get("models") if isinstance(data, dict) else None
     if not isinstance(models, list) or not models:
         raise RuntimeError("Galley managed model config has no usable models.")
 
