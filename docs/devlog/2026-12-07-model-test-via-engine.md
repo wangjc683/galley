@@ -99,6 +99,6 @@ Rust 那边 `engine_failures_keep_the_wording_the_gui_sorts_by` 钉同一批字�
 ## 留下的
 
 - ChatGPT 登录的服务商要不要一起并过来、自动测试与手动点要不要走同一条路：仍待定（原 deferred 的「待定」）。
-- 花费提示 `modelTestCostHint`（「最多 16 个输出 token」）没改，建议文案见票的 Comments，等 JC 定。
-- 没验：Windows（原 W1 那步：对一个 OpenAI 中转模型点一次「测试模型」，现在 UA 由内核自己算）；dev 里点界面的几步与贴完密钥后自动测试的等待，
-  在票的「真机步骤」里。
+- 花费提示 `modelTestCostHint`：2026-12-07 JC 定甲（「写法按你推荐 A」），中文「模型测试只发一句话，通常用 1 到 16 个输出 token」，英文 `Model tests send one short message and usually use 1 to 16 output tokens`。没选写全的乙：超过 16 的有两种（开了固定思考预算的用到预算加 1、服务商拒收上限字段时去掉上限重发），乙只写了前一种。中文在设置页一行放得下；英文按 Inter 11px 量约 386 像素，放不下时整句挪到按钮下一行（`flex-wrap`）。
+- 没验：Windows（原 W1 那步：对一个 OpenAI 中转模型点一次「测试模型」，现在 UA 由内核自己算）；贴完密钥后自动测试的等待，
+  在票的「真机步骤」里。dev 里点界面的几步主会话已代验，见票的 Comments。
