@@ -121,3 +121,117 @@ Core 里照抄内核请求的常量、按平台算 UA 的代码和对齐测试�
 | 展开每个服务商卡片都能读到模型列表 | Windows：对一个 OpenAI 中转模型点一次「测试模型」（原 W1 那步；现在 UA 由内核自己算） |
 | 手动添加表单里，保存前点「测试模型」能测 | |
 | 测完 `managed-ga-state` 没有新文件，`managed-ga/code` 下没有 `__pycache__` | |
+
+## Comments
+
+**2026-12-07 执行代理报告**
+
+### 1. 改了什么
+
+提交 `79437454`（分支 `ticket/mtve-01`，21 个文件，+2123 / −2746）。
+
+- `runner/managed_model_probe.py`（新）：一次性入口。stdin 收 `{"mode": "test" | "list", "config": …}`，stdout 回一行 JSON（`ok`、`endpoint`、`failure` 为 `http` / `transport` / `reply` / `setup`、`status`、`error`、`usage`、`outputCap`、`importMs`、`requestMs`），内核的打印全部改到 stderr。
+- `runner/managed_runtime.py`：拆出 `managed_model_config_from_dict`，`managed_model_config_from_env` 改为解析 JSON 后调用它，行为不变。
+- `core/src/managed_model_probe/engine.rs`（新）：起进程（同一个 Python，`managed-ga/code` 当 `--ga-path`，bridge 目录当工作目录，`PYTHONDONTWRITEBYTECODE=1`、`GALLEY_RUNTIME_KIND=managed`，去掉 `GALLEY_GA_STATE_ROOT` 与 `GALLEY_MANAGED_MODEL_CONFIG_JSON`，`configure_python`，`kill_on_drop`），30 秒超时，取最后一行 JSON，打一行 `[perf] core.managed_model_probe` 分「起进程 + 导入」与「请求」。
+- `core/src/managed_model_probe.rs`：重写，以删为主（2250 行到 644 行，含测试）。只留取密钥、ChatGPT 分支、拼一个模型的 runner 配置、把内核结果翻成原来的报错文案、解析列表。
+- `core/src/commands/managed_model.rs`：两个命令多一个注入的 `AppHandle`，GUI 传的参数与返回结构不变。
+- `core/src/runner_commands.rs`：`ManagedRuntimeModelConfig` / `ManagedRuntimeModel` 改 `pub(crate)`。`core/src/session_runner/spawn_config.rs` + `mod.rs`：新 `managed_python`（托管 runner 用的同一个解释器）。`core/src/managed_runtime.rs`：新 `code_root_for_app`（只算路径，不像 `ensure_for_app` 那样建目录、拷种子）。
+- `core/Cargo.toml` / `Cargo.lock`：去掉 `libc` 与 windows-sys 的 `Wdk_System_SystemServices`、`Win32_System_SystemInformation`，回到加之前的样子。
+- 测试：新 `runner/tests/test_managed_model_probe.py`（28 个），新 `gui/src/lib/managed-models.test.ts`（12 个），重写 `runner/tests/test_managed_ga_url.py`（用例搬进文件，28 个），删 `runner/tests/test_managed_ga_probe_parity.py`。
+- 文档：`docs/managed-ga-runtime/model-configuration.md`（新「Test model and the model list」一节，替掉旧的两段）、`docs/ga-baseline.md` 耦合点 18 与 25 重写、`managed-ga/patches/manifest.md` 的 `0027`、`0032`、`0033` 三行、`docs/devlog/deferred.md` 状态改「已做」、新 devlog `docs/devlog/2026-12-07-model-test-via-engine.md` 与 README 一行。
+
+### 2. 验证（命令与输出）
+
+- `cargo check --manifest-path core/Cargo.toml --workspace`：Finished；`galley-core` 没有警告（`galley-relay` 一条 `fetch_update` 弃用警告是原有的，没动）。
+- `cargo test --manifest-path core/Cargo.toml --workspace`：全部 ok，合计 1451 passed、0 failed（`galley-core` lib 686）。`managed_model_probe` 的测试 6 个（1 个是留下的）、`engine` 4 个（其中 3 个起真的 Python 进程：stdin 传请求与环境、超时杀进程、没有 JSON 时带 stderr 尾巴报错）。
+- `rustfmt --check --edition 2021`：动过的 7 个 Rust 文件都干净。
+- `pnpm --dir gui typecheck`：通过；`pnpm --dir gui lint`：通过（`--max-warnings 0`）；`pnpm --dir gui test`：279 个文件、3206 个测试全过。
+- `GA_PATH=<worktree>/managed-ga/code .venv/bin/python -m pytest`：941 passed、6 deselected。
+- `.venv/bin/python -m mypy runner`：Success: no issues found in 49 source files。`.venv/bin/ruff check runner`：All checks passed!（`ruff format` 只跑了新写的三个 Python 文件。）
+- `git diff --check`：干净。
+- 六个门禁脚本：`check-ipc-protocol-drift` OK、`check-supervisor-sop-drift` OK、`check-docs-links` OK（522 个文件）、`check-version-consistency` OK（0.7.13）、`check-managed-ga-payload` OK、`check-ga-baseline-drift` OK（9c63ffa5）。
+- `scripts/bundle-python.sh mac-x64`：exit 0，「managed GA import OK (bundle is bridge-ready)」，161M。在重建的包上又跑了一次入口：`mm_1789025687188` 测试通过（输入 344、输出 1 个 token），列表 404 走「手动添加」。
+- 新 pytest 的对照结果（逐协议比测试请求与对话第一步）：8 种配置（Anthropic 中转、`[1m]`、官方 Anthropic、透传开；Chat 中转、gpt-5 系；Responses 中转、官方 OpenAI）地址相同、头完全相同，体只差下表的字段；列表的头 = 对话的头去掉 `Content-Type`、`Accept`。
+- 跑完：`managed-ga/code` 下 `__pycache__` 0 个；Galley 数据目录的 `managed-ga-state` 在开始之后有 2 个新文件，都是正在运行的 Galley 的微信渠道写的（`im/wechat/token.json`，和一个 `model_responses` 锁文件，内容是 `agent_id: galley-wechat`），探针进程没写（它拿不到状态根）。
+
+### 3. 报告专列
+
+**第 3 条：测试请求改了哪些字段**（其余与对话第一步逐字相同）
+
+| 协议 | 改的字段 | 值 |
+|---|---|---|
+| Anthropic Messages | `max_tokens` | 1；`thinking_type: enabled` 时是思考预算加 1（官方要求上限大于预算；对话默认 8192） |
+| | `tools` | 一个无参数的 `ping`（`input_schema` 形状） |
+| | `system` | 只有内核的行动规范（`NativeToolClient._thinking_prompt()`）；不用空，空的在 Anthropic 路径上会被 `_cc_system` 补一行对话里没有的 |
+| Chat Completions | `max_tokens` 或 `max_completion_tokens`（内核按模型名选键） | 1 |
+| | `tools`、系统消息 | 同上 |
+| Responses | `max_output_tokens` | 16（低于 16 是 400；实测 1 和 15 都被拒） |
+| | `tools`、`instructions` | 同上 |
+| 体外 | `max_retries`、连接 / 读超时 | 0、最多 10 秒 / 20 秒 |
+
+服务商回 400 且点名上限字段时，去掉上限按对话的样子再发一次（实测 Responses 用 1 和 15 逼出来，重发后各用 62、74 个输出 token）。2xx 但没有内容算通过。
+
+| 模型 | 协议 | 结果 | 上限 | 实际输出 token |
+|---|---|---|---|---|
+| `mm_1794967126517` | 官方 OpenAI，Responses | 通过 | 16 | 16 |
+| `mm_1794967145842` | OpenAI 兼容中转，chat_completions | 通过 | 1 | 16（中转自己的下限） |
+| `mm_1794900126364` | 官方 Anthropic，claude-opus-5-5，adaptive | 通过 | 1 | 1 |
+| `mm_1789025687188` | Anthropic 兼容第三方 | 通过 | 1 | 1（输入 344） |
+| `mm_1795414090156` | Anthropic 兼容第三方 | HTTP 401（旧探针同样 401，换 `x-api-key` 头也是 401，多半是存着的密钥失效） | 1 | — |
+
+错误用例（测试模式）：错的密钥，Responses 与 Anthropic 都是 HTTP 401；不存在的模型，中转 HTTP 400（`model_not_found`），官方 Anthropic HTTP 404；`http://127.0.0.1:9` 是 transport「Connection refused」；`.invalid` 主机是 transport「NameResolutionError」。列表模式：错的密钥回 status 401，不存在的模型照常列出，两种连不上都是 transport。
+
+**第 4 条：列表请求去掉的头**：`Content-Type`、`Accept`（大小写不敏感）。其余全带，包括鉴权头、`anthropic-version`、`anthropic-beta`、UA、中转上的 Claude Code 标识头（`x-app`、`X-Claude-Code-Session-Id`、`X-Stainless-*`）、`originator`，以及 Responses 模式下的五个 Codex 指纹头。列表会话的模型名是占位的 `galley-model-list`（不带 `[1m]`）。五个模型的列表结果和旧探针一致：100、20、14 个，一个 404，一个 200 但 0 个。
+
+**第 5 条：八类错误**（在 Core 归一，GUI 不改；新旧两种说法都钉在 `managed-models.test.ts`）
+
+| 类 | 旧（reqwest） | 新（内核） | 文案 |
+|---|---|---|---|
+| 401 | 模型测试失败（HTTP 401: …） | 同形，正文取内核 `!!!Error: HTTP 401:` 之后 | 401 未授权 |
+| 403 | 模型测试失败（HTTP 403: …） | 同上 | 403 权限不足 |
+| 404 | 模型测试失败（HTTP 404: …） | 同上 | 404 未找到 |
+| 429 | 模型测试失败（HTTP 429: …） | 同上 | 429 请求过多 |
+| 5xx | 模型测试失败（HTTP 503: …） | 同上 | 503 服务异常 |
+| 超时 | model test request failed: error sending request …: operation timed out | model test request failed: operation timed out (ConnectTimeout / ReadTimeout: …)；进程 30 秒没回也是这句 | 连接超时 |
+| DNS | … dns error: failed to lookup address information … | model test request failed: dns error: failed to lookup address information (ConnectionError: … NameResolutionError …) | 网络不可达 |
+| 拒绝连接 | … tcp connect error: Connection refused … | model test request failed: connection refused (ConnectionError: … Connection refused / WinError 10061 actively refused) | 网络不可达 |
+
+判类按内核全文（截断前），显示用压缩到 240 字的正文；进程带出的文字先把密钥换成 `***`。2xx 回复里带错误的新类：「模型测试失败（SSE …）」，GUI 落到「连接失败：…」。
+
+**第 6 条：删掉的符号**：64 个定义（常量、函数、类型及其 impl）：`PROBE_TIMEOUT_SECS`、`probe_client`、`is_loopback_endpoint`、`send_model_test`、`ENGINE_*` 16 个、`CLAUDE_CODE_BETA`、`OFFICIAL_ANTHROPIC_HOST`、`OFFICIAL_OPENAI_HOST`、`is_official_host`、`sends_claude_code_identity`、`sends_codex_identity`、`engine_openai_user_agent`、`engine_codex_ua_os`、`codex_ua_arch`、三份 `platform_uname`、`apply_codex_responses_headers`、`responses_probe_request`、`ClaudeCodeIdentity`（及 `ClaudeCodeUserId`、`for_probe`、`user_id`）、`random_uuid_v4`、`hex`、`uuid_hyphenated`、`split_context_1m`、`anthropic_betas`、`apply_probe_headers`、`models_endpoint`、`InferenceApi`（及 `of`）、`inference_endpoint`、`provider_endpoint`、`has_version_segment`、`is_version_segment`、`with_beta_query`、`anthropic_probe_payload`、`TokenCapKey`（及 `name`、`other`、`guess`）、`token_cap_key_retry`、`openai_probe_payload`、`RESPONSES_PROBE_MAX_OUTPUT_TOKENS`、`openai_responses_probe_payload`；测试 27 个删 26 个。删前逐个 grep 过，`core/` 里没有别的调用方。留下的：`list_models`、`test_connection`、`test_model`、`resolve_secret`、`resolve_api_key_ref`（取密钥与 ChatGPT 分支是 Core 的事）、`extract_model_ids`、`compact_body`（解析列表、报错文案）、测试 `extract_model_ids_handles_openai_and_anthropic_shapes`。`chatgpt_siwc::galley_user_agent` 原来探针也用，留着，`chatgpt_siwc` 自己在用。行数：`managed_model_probe.rs` 2250 → 644，加 `engine.rs` 343；对齐测试 541 行整删；整个提交 +2123 / −2746。
+
+**新旧耗时**（毫秒，各 3 次）。旧：`main` 上的 Core 探针，用一个临时 ignored 测试直接调 `test_connection`；新：同样的调用走 `EngineProcess::run`（Rust 测试里起真进程，括号里是「起进程 + 导入」/「请求」）。两个临时测试都已删掉，没进提交。
+
+| 模型 | 旧 | 新 |
+|---|---|---|
+| `mm_1794967126517` | 2963、2275、1940 | 2930（243 / 2687）、2523（176 / 2347）、3017（171 / 2846） |
+| `mm_1794967145842` | 1732、2724、1781 | 4026（173 / 3853）、4553（176 / 4378）、4058（175 / 3883） |
+| `mm_1794900126364` | 1653、1115、1187 | 2822（176 / 2646）、2488（182 / 2306）、2879（173 / 2706） |
+| `mm_1789025687188` | 888、451、599 | 703（169 / 534）、749（168 / 581）、843（172 / 671） |
+| `mm_1795414090156`（401） | 151、131、152 | 335（166 / 169）、336（166 / 170）、336（166 / 168） |
+
+起进程加导入约 170 毫秒（导入 `llmcore` 约 90 毫秒）。推理模型多等 1 到 2 秒，因为请求现在带着对话的思考与推理强度、走流式；中转那个波动大，同一天直接跑入口是 2.1 到 2.8 秒。
+
+**`modelTestCostHint` 建议**（主会话转 JC 定）：
+
+- 甲（推荐，按实测）：中文「模型测试只发一句话，通常用 1 到 16 个输出 token」；英文 "Model tests send one short message and usually use 1 to 16 output tokens"。
+- 乙（写全）：中文「模型测试只发一句话，通常用 1 到 16 个输出 token；开了固定思考预算的模型最多用到预算加 1」；英文 "Model tests send one short message and usually use 1 to 16 output tokens; with a fixed thinking budget, up to the budget plus one"。
+
+推荐甲：固定思考预算只在少数 Anthropic 兼容配置里出现。代价：那种配置下提示偏少（实测一次用了 333 个）。另外输入也变多了：测试现在带内核的行动规范和一个工具，实测输入 344 个 token，提示只讲输出。
+
+### 4. 留下的风险、没验到的
+
+- Windows 没验：不弹窗靠 `configure_python`，与托管 runner 相同；Windows 的 DNS（`getaddrinfo failed`）与拒绝连接（`actively refused`）关键词是按已知写法加的，没实测。原 W1 那步在「真机步骤」里。
+- Core 整条耗时是在 Rust 测试里量的，没经过 Tauri 命令，`for_app`（读一次偏好、算路径）没算进去。dev 里没点界面（不跑 `tauri dev`），「真机步骤」左栏要主会话代验。
+- 进程总时限是 30 秒，不是票面的「约 20 秒」：内核连接最多 10 秒、读最多 20 秒，20 秒的总时限会在内核报超时之前杀掉进程，报错就没有内核原文了。旧探针是整个请求 20 秒。
+- 代理：旧探针用 reqwest，回环地址绕过系统代理（`is_loopback_endpoint`，11-19）。现在是内核的 `requests` 加会话的 `proxies`，和对话一样，没在代理环境里验。
+- 中转 `mm_1794967145842` 当天第一次直接跑撞上一次 20 秒读超时，之后没再出现；新测试比旧的慢，自动测试的等待要 JC 感受。
+- 思考预算加 1 的规则：一个兼容第三方开着 `enabled`、预算 1024 也收上限 1，按规则用了 333 个输出 token。按官方约束留着。
+- 列表的地址先去掉 base 结尾的 `/chat/completions`、`/responses`、`/messages`，再走内核的 `auto_make_url`，保住「base 填完整地址也能列表」的旧行为。这是我加的，内核里没有这条（JC 未裁，可撤）。
+- `docs/devlog/deferred.md` 那一条按票改成「已做」并留在台账里；台账开头写的规矩是开工就从台账删掉、拎成 devlog，要不要删由主会话定。
+
+### 5. 票外发现
+
+- 官方 Anthropic 的 claude-opus-5-5 对 `thinking.type` 的 `enabled` 和 `disabled` 都回 HTTP 400（只收 `adaptive`）。旧探针不带思考，测不出这种配置错，新的能。没查 Galley 的预设或用户模型里有没有给这个模型设 `enabled` / `disabled` 的。
+- `docs/ga-baseline.md` 里 9c63ffa 那轮升级记录和 2.1.280 那条（两处带日期的历史段落）还提到 Core 的探针，按「devlog 不往前修」留着；现行规则已在耦合点 18、25。
+- `galley-relay` 的 `fetch_update` 弃用警告是原有的，不在本票。
