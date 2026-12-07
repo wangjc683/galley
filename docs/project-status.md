@@ -391,7 +391,10 @@ Post-release follow-up:
 ## Unreleased On Main
 
 Release-scope truth is `git log v0.7.12..HEAD`. Merged since `v0.7.12`:
-the release docs.
+the release docs; issue #36, an added model the provider no longer lists
+is removable on its provider card (`7f708ea3`, GUI only), going out as
+`v0.7.13` (release devlog
+[2026-12-07](./devlog/2026-12-07-v0.7.13-release.md)).
 
 **Owed from the `v0.7.12` smoke** (the list is in the release devlog). The
 main session installed the Intel DMG and walked S1 and S2 at JC's request.
