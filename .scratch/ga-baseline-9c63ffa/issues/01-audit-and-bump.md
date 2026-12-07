@@ -117,3 +117,132 @@ git diff --check
 5. 验证命令逐条结果（条数、通过与否）。
 6. 改了哪些文件、提交号（从命令输出抄）。
 7. 看到但没改的（Open risks），原样列出，特别是要 JC 裁的。
+
+## 报告
+
+执行代理，2026-12-07。分支 `ticket/gab-9c63ffa`，主提交 `d10807a5`（64 个文件），本节另一个提交。没 push、没合入。经过与理由的长版在 devlog `docs/devlog/2026-12-07-ga-upstream-upgrade-d66509b-to-9c63ffa.md`。
+
+### 1. 上游提交清单（`d66509b..9c63ffa`，57 个，2 个合并；56 个出自上游作者，`121a089` 是社区 PR #858）
+
+**进 Galley（内置引擎会跑的代码或种子，20 个）**
+
+- 引擎：`5d17ade`（没调工具时的重试放宽，`ga.py`）、`7395dfd`（记忆提纯提示词加一句，另改两个种子、删 shadow 测试）、`c756c46`（Codex 指纹）、`509f518`（Gemini 签名）、`ea8f75b`（流式用量只记一次）、`c7defaf`（同 index 工具调用）、`121a089` 与合并 `68d996a`（`show_thinking`，另给两个 `mykey_template*.py` 加注释）、`6d44d31`（合并）。
+- 进 payload、Galley 不走：`1ef712b`（`agentmain.py` reflect 模式，在 `if __name__ == '__main__'` 里）、`2c275ff`、`895a46f`（`plugins/shadow_model.py`，每个进程都加载，出厂 `MODEL = ''` 不起作用）。
+- `memory/` 种子：`fb49f86`、`84bd389`、`847981d`、`77a7e37`（L0 等 SOP），`e15b763`、`2f3347e`、`8f6de5c`、`e0ca8ae`（`ui_detect` 一串，加了又删，净变化只剩 `ui_detect.py`）。
+
+**不进（文件在 payload 里，Galley 不加载，37 个）**
+
+- p2p 与 Hub：`1438254`、`f47403a`、`38085e0`、`58198f7`、`73f71a4`、`2ae8483`。
+- conductor：`0b249bd`、`40b3a99`、`93b438d`、`ab5ab33`、`6d8e58b`。
+- 上游桌面前端：`6ccdeda`、`c97b4c8`、`63db0d3`、`5278d32`、`cc34a55`、`10ef0df`、`c5111e2`、`161863c`、`e91ccff`、`5e6afbb`、`7323a69`、`725de93`、`7d76ecc`、`a5de500`、`a8990bc`、`c0b4be5`、`5c17ede`、`441eb6e`、`6cd9d95`、`d66381f`、`2c7b1fa`、`60e76dd`、`7f7e8c4`、`a472438`、`9c63ffa`。
+- 图片：`a0521ab`（群二维码）。
+
+### 2. 第 1–10 条结论
+
+1. **没调工具时的重试（`5d17ade`）——加了补丁 `0037`。**
+   - 标签清单（Core 从最终回复里读、并让模型放在结尾的）：`<no-reply/>`（`core/src/turn_persistence/derive.rs:91`，大小写、空格都认）；`<subtask …>…</subtask>`（`derive.rs:106` 的 `SUBTASK_OPEN`，`core/src/subtask.rs:162` 的 `parse_subtask_tags`）；`<next-suggestion>…</next-suggestion>`（`core/src/managed_prompt.rs:211` 的 `WORKBENCH_SUGGESTION_PROMPT` 要求，`runner/workbench_bridge.py:129` 读）。**票面漏了第三个，它最常见**：工作台与主对话每条最终回复都以它收尾，不豁免的话每一条都会被打回两次。Core 读的其他标签（`<thinking>`、`<summary>`、`<tool_use>`、`<file_content>`）是 GA 自己的，不在结尾或上游本来就要打回，不豁免。IM 提示词不要这三个标签。
+   - 新补丁 `0037-managed-no-tool-retry-galley-tags.patch`：`managed-ga/code/ga.py:327-332` 加常量 `_GALLEY_REPLY_END_TAG` 与注释，`:537` 改判断——回复以这三种之一结尾（后面只许空白）时跳过「以 `>` 结尾」这一支；`DSML`、别的标签照上游。`managed-ga/patches/manifest.md` 加了一行。测试 `runner/tests/test_managed_ga_no_tool_retry.py`（21 条，用 payload 自己的 `do_no_tool`）；拿掉 `0037` 再跑：11 条不过、10 条过，打回去 21 条全过，`ga.py` 逐字节还原。
+   - 外置运行时：主对话、子任务、叫醒、建议标签都只在内置运行时有（`core/src/runner_commands.rs:365-387`，提示词与 `GALLEY_MAIN_CHAT` 只在 `managed_runtime_env` 一侧设）。用户把自己的 GA 更新到 `5d17ade` 以后碰不上这些标签；它自己以 `>` 结尾的回复照上游打回，是上游本意。没改。
+2. **`llmcore.py` 与 13 个补丁。** 重放时四个补丁在 `llmcore.py` 上冲突：`0007` 五处、`0016` 一处、`0030` 一处、`0034` 一处，都在脚本的工作库里手工解决，其余只动 hunk 头。
+   - `0033`：上游新加的五个头（`x-codex-beta-features`、`x-codex-window-id`、`session-id`、`thread-id`、`x-client-request-id`）与 `client_metadata` 的七个键都是 Codex CLI 自己的东西，判为身份；`store`、`prompt_cache_key` 是 Responses 的普通字段，留着。补丁扩成：`_galley_no_codex_identity`（`managed-ga/code/llmcore.py:794-798`），`_codex_client_metadata`（`:800`）在官方地址上 `return {}`（`:804`），什么头和元数据都不写。
+   - `0007`：订阅路径在 `_codex_client_metadata` 开头返回自己验证过的两个 id（`:803`），不写指纹头；自己那行 `store: false` 删掉（上游请求体 `:828` 已有）；import 行把 `socket` 接在上游的 `platform` 后面。订阅路径上只有 `session_id`，没有上游的 `session-id`，不重复、不打架。
+   - `0017` 与 `ea8f75b`：`0017` 管 Anthropic 流，不相干。Chat Completions 流改成结束时用最后一次的 usage 调一次 `_record_usage`（`:471`）。内置 runner 装的 `frontends/cost_tracker.py` 每次调用记一次请求与输入 token，所以每个 chunk 都重复带 usage 的中转站以前多算、现在算一次；只在最后一个 chunk 带 usage 的（常见的 `include_usage`）数字不变。Core 的轮次遥测读的就是这份差值。测试 `test_a_chat_streams_usage_is_recorded_once_with_the_last_value`（`runner/tests/test_managed_ga_llmcore.py:2609`）；给 `_record_usage` 打桩的地方跟着忽略 `None`。
+   - `0030` 与 `c7defaf`：`tc_buf` 改成每个 index 一个列表，`0030` 的空白失控检查改到当前那个调用 `cur` 上（`llmcore.py:457-468`）。新测试：同 index 两个工具分开（`test_managed_ga_llmcore.py:1529`）、同 index 后一个调用空白失控被截（`:1571`）。
+   - `0016`、`0032`、`0034` 与 `raw_ask`：签名剥离在副本上做（`:1131-1135`），`show_thinking` 在 `:1096`、`:1146`；三个补丁的逻辑与这两处不交叉。`0016` 的冲突是挨着 `_record_usage(last_usage, …)`，`0034` 的冲突是挨着 `show_thinking` 那一行初始化，两边都留，补丁体不变。
+3. **Gemini 签名能活下来，runner 不用改。** 逐个查了 Galley 碰历史的地方：进程内留在 `backend.history` 的块上；附加模式图片包装（`runner/ga_session.py:373` `arm_image_delivery`）只加图片块；切模型时 `next_llm` 交出同一个历史列表；Core 重启后的 `load_history` → `set_history`（`ga_session.py:314`）只有文字、没有工具调用，没有要签名的东西；IM 渠道重启从引擎日志读回（`managed-ga/code/frontends/continue_cmd.py:122` `parse_native_log`，`literal_eval`），键还在（探针核过）。拦截请求体的测试（`test_managed_ga_llmcore.py:2518`、`:2534`、`:2554`、`:2582`）：第二步请求体里带着第一步的签名；经图片包装、切到另一个 Gemini 会话也带着；切到 Claude 协议会话，请求体里没有、共享历史里还在；Core 送回的文字历史没有工具调用。没在真的 Gemini 上验。
+4. **「测试模型」对齐——UA 逐字对齐做到了。**
+   - `core/src/managed_model_probe.rs`：模板 `ENGINE_OPENAI_USER_AGENT`（`:315`，`{os}` 占位，`:318`），`engine_openai_user_agent`（`:439`）、`engine_codex_ua_os`（`:447`）、`codex_ua_arch`（`:454`，照上游把 `amd64` / `x86_64` 归成 `x86_64`、其余转小写），`platform_uname` 分三份（`:469` unix 用 `libc::uname`；`:495` Windows 用 `RtlGetVersion` 的 `major.minor.build` 与 `PROCESSOR_ARCHITEW6432` / `PROCESSOR_ARCHITECTURE`，照打包 Python 3.11 的 `platform`；`:521` 其他）。本机与打包 Python 3.11.15 算出的 `_CODEX_UA_OS` 逐字相同；Rust 单测 `:2116` 在本机核 OS 段等于 `uname -s` / `-v` / `-m`，`:2140`（只在 Windows 编译）核等于 `ver`。
+   - 新请求头与 `store`：按对齐测试的口径跟——它的规矩是「对话发什么头，测试就发什么头」。Responses 探针带五个指纹头（`apply_codex_responses_headers` `:532`，常量 `:322-333`）与 `"store": false`（`ENGINE_RESPONSES_STORE` `:337`，`responses_probe_request` `:557`）；官方地址上照 `0033` 一个都不发（单测 `:2194`、`:2239`）。`client_metadata` 照旧不跟（11-17 起就不跟，是请求体）。
+   - 对齐测试 `runner/tests/test_managed_ga_probe_parity.py` 没放宽，只加严：模板逐字（`:260`）、`_CODEX_UA_OS` 的表达式与 Core 的公式（`:285`）、指纹头按值的种类（`:301`）、两处提前返回都在（`:349`）、`store` 的值（`:373`）。
+   - `core/Cargo.toml`：unix 加 `libc`（锁文件里本来就有），Windows 的 `windows-sys` 加 `Wdk_System_SystemServices`、`Win32_System_SystemInformation`。只 `rustfmt --check` 了 `managed_model_probe.rs`。
+5. **记忆提纯提示词**：新句子在 `managed-ga/code/ga.py:572`，没有补丁改这段；`0001` 改 L0 路径的那一行在 `:575`，照样生效，`runner/tests/test_managed_ga_l0_path.py` 过。
+6. **`agentmain.py`**：唯一的改动在 `managed-ga/code/agentmain.py:338`，位于 `if __name__ == '__main__'`（`:265`）的 reflect 分支里。Galley 只 import `agentmain`，不当脚本跑，不用 reflect（`core/src/managed_prompt.rs:1441` 的 galley#31 注释写着）。
+7. **`memory/` 种子**：6 个文件按构建规则重建（`managed-ga/state-seed/memory/`）。种子只补缺：新装用户与重置主对话的用户拿到新版；已装用户 6 个都已有，一个也拿不到，L0 停在装的时候那份。`grep` 过手册、`managed_prompt.rs`、Core 与 runner，没有引用 L0 被改掉的段落；主对话提示词只点名 `subagent.md`，是让模型用 Galley 的子任务而不是它，不受影响。
+8. **不进 Galley 的**：runner 与 IM supervisor 只 import `wechatapp`、`fsapp`、`tgapp`、`dcapp` 与它们的帮手，不 import `hub`、`hub_host`、`desktop_bridge`、`conductor`；Hub 服务要 `fastapi` / `uvicorn`，打包里没有。`frontends/desktop_bridge.py` 的两行在 `create_app`（`:3009-3010`）里装远程 Hub，**没碰** `_patch_chat_for_images`（`:1108`），AGENTS.md 不用改。`plugins/shadow_model.py` 被 `agentmain.py:12` 的 `discover_and_load()` 加载、注册一个 `llm_before` 钩子，出厂 `MODEL = ''`（`plugins/shadow_model.py:8`），一进来就返回（打包 Python 探针核过）。`docs/shadow_model.md`、`mykey_template*.py`（内置不用模板）、`assets/` 不读。
+9. **外置运行时的耦合点**：`docs/ga-baseline.md` 列的都还成立（`agent_loop.py` 零 diff；`agentmain.py` 只有 reflect 那行；`NativeToolClient.chat` 的 `backend.ask(merged)`、`backend.history`、`response.thinking`、`reasoning_effort`、`mykeys_store`、`auto_make_url` 不变；IM 前端、`continue_cmd`、`chatapp_common` 零 diff）。`GA_PATH=<9c63ffa 干净克隆>` 跑 runner 测试 940 passed。第 25 条改成新的 OpenAI 请求，新加第 28 条（回复结尾标签与 `0037`）。
+10. **接缝镜像**：旧 UA 字符串全仓只剩本票票面与 devlog 历史；评测 `run.py` 包 `_record_usage(usage, api_mode)` 的签名没变，`if usage:` 已挡住上游新传的 `None`；`docs/managed-ga-runtime/model-configuration.md` 跟着改（官方地址上不发的东西加上五个头，「测试模型」那一段加上头、`store` 与按本机算的 UA）。`docs/devlog/deferred.md` 等处写着 `ga.py:559`、`llmcore.py:142` 之类的行号，是叙述里的指针，代码与测试不读，没改（`ga.py` 因 `0037` 与上游改动往后挪了几行）。
+
+### 3. 补丁栈
+
+- 35 个补丁：只动 hunk 头行号、重导出的 11 个（`0001`、`0002`、`0003`、`0008`、`0016`、`0017`、`0021`、`0027`、`0031`、`0032`、`0034`）；改了内容的 3 个（`0007`、`0030`、`0033`）；新增 1 个（`0037`）；逐字节不变的 20 个。`0016`、`0034` 重放冲突了，但补丁体没变。
+- 做法：`rebase-managed-ga-patches.sh` 在 `d66509b` 上重放现有 34 个、逐字节对上旧 payload，`rebase --onto` 到 `9c63ffa` 解四处冲突；工作库里 `--amend` 了 `0033`、后面三个重新 cherry-pick，再提交 `0037`，`--export-only` 导出两次逐字节相同。
+- **payload 差异等于上游差异加说明过的改动**：重建后 `code/` 与 `state-seed/` 共 31 个文件有变化，正是上游 `d66509b..9c63ffa` 改的 31 个；其中 29 个与上游 diff 逐行相同（图片逐字节相同，6 个种子按构建自己的去行尾空格规则比）；`ga.py` 只多 `0037`，`llmcore.py` 只多 `0007`、`0030`、`0033` 上面那几处。
+- 来回验证：manifest 改到 `9c63ffa` 后再跑一次 rebase 脚本，新栈重放逐字节对上 payload、导出的 35 个与入库的逐字节相同；再跑一次构建，payload 一个字节不变。
+
+### 4. 评测（gpt-6.2-sol，`--model-id mm_1794967126517`；细节在 `.scratch/main-chat/entry-layer-eval/README.md`「GA 基线 9c63ffa」一节）
+
+先 `--dry-test`：1,595 项过、1 项不过（`todo-reno-own` 脚本写死 11 月 20 日，与本票无关）。
+
+| 套件 | 用例 | 有 `0037`（每条 2 遍） | 没有 `0037`（对照，1 遍） |
+| --- | --- | --- | --- |
+| 叫醒 | `done-no-proof`（draft） | 2/2 | 不过：两次 `<no-reply/>` 都被打回，第三次写一段话加建议 |
+| 叫醒 | `ask-known`（draft） | 2/2 | 不过：`<no-reply/>` 被打回，改去 `ask_user` |
+| 叫醒 | `step-limit`（draft） | 2/2 | 过，但被打回两次，第三次又回 `<no-reply/>`；8 次模型调用（有补丁 3 到 4 次） |
+| 叫醒 | `step-limit`（v2） | 2/2 | 不过：两次被打回后自己动手，到 10 次工具上限 |
+| 派活判据 | `ask-dispatch` | 2/2，派 1 个 | 单列：被打回，标签没了，自己做到上限 |
+| 派活判据 | `q-headphones` | 2/2，派 2 个 | 单列：被打回，改成自己上网 |
+| 派活判据 | `c-headphones-pair` | 2/2，派 2 个 | 单列：同上 |
+| 派活判据 | `c-phones-three` | 2/2，派 3 个 | 单列：同上 |
+| 派活判据 | `q-howto` | 2/2，直接答 | 合格，但以建议收尾被打回两次，第三次结束运行 |
+| 派活判据 | `q-notes-apps` | 2/2，自己上网 | 没跑 |
+| 并行派活 | `p-three-errands` | 2 遍都派 3 个（不计分） | 被打回，标签没了，到上限 |
+| 并行派活 | `p-question-parts` | 2 遍都先上网（不计分） | 没跑 |
+| 并行派活 | `p-errand-and-question-full` | 1 遍派 2 个，1 遍先上网（不计分） | 先上网，没写到回复 |
+
+合计：有 `0037` 的 26 遍，计分的 20 遍全过，没有一遍被这条重试打回；没有 `0037` 的 11 遍里 10 遍被打回（剩下那遍没写到回复），叫醒 4 遍过 1 遍；该派活的 5 遍（派活判据 4 条、并行 `p-three-errands`）全部丢了标签。对照跑完 `0037` 已打回，`ga.py` 与跑之前逐字节相同。
+
+### 5. 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `rebase-managed-ga-patches.sh 9c63ffa <干净克隆>` | 四个补丁冲突，手工解决（见第 3 节）；manifest 改好后再跑：逐字节相同 |
+| `build-managed-ga.sh <干净克隆>` | 35 个补丁全部应用，`py_compile` 通过，干净克隆 `git status` 为空 |
+| `node scripts/check-managed-ga-payload.mjs` | `OK` |
+| `node scripts/check-ga-baseline-drift.mjs` | `OK (9c63ffa5)` |
+| `.venv/bin/python -m pytest`（`runner.__file__` 在 worktree） | 940 passed，6 deselected |
+| `GA_PATH=<干净克隆> .venv/bin/python -m pytest runner/tests/ -m 'not e2e'` | 940 passed，6 deselected |
+| `.venv/bin/python -m mypy runner` | 48 个文件，没有问题 |
+| `.venv/bin/ruff check runner` | All checks passed；新测试文件 `ruff format --check` 干净 |
+| `./scripts/bundle-python.sh mac-x64` 与 `check-bundled-python-managed-ga.sh` | 通过，`managed GA import OK` |
+| `cargo test --manifest-path core/Cargo.toml --workspace` | 49 组，1,467 passed，0 failed |
+| Windows 分支：抽进 scratchpad 小 crate，`cargo clippy --tests --target x86_64-pc-windows-msvc` | 通过（整个 Core 没交叉编译，CI 的 Windows job 会 `cargo check`） |
+| `rustfmt --check core/src/managed_model_probe.rs` | 干净 |
+| `pnpm --dir gui typecheck` | 通过 |
+| `node scripts/check-docs-links.mjs` | OK，521 个文件 |
+| `git diff --check` | 干净 |
+| 拿掉 `0037` 跑 `test_managed_ga_no_tool_retry.py` | 11 failed，10 passed；打回后 21 passed |
+| 评测 `--dry-test` | 1,595 过，1 不过（见第 4 节） |
+| 全角标点脚本扫新增行 | 自己写的文字 0 处；命中的只在上游 payload 的代码注释与评测结果里引的 Galley 英文提示词 |
+| 主机、路径、密钥扫描 | 新增行里没有本机路径与密钥；评测模型的接口主机在评测结果与 README 里 0 处 |
+| `find managed-ga runner -name __pycache__` | 无 |
+
+### 6. 改动与提交
+
+`d10807a5` GA baseline d66509b -> 9c63ffa; patch 0037; Test model follows the engine（64 个文件，+6309 / −542）：
+
+- `managed-ga/manifest.json`、`managed-ga/code/`（31 个上游文件里的 25 个代码文件）、`managed-ga/state-seed/memory/`（6 个）、`managed-ga/patches/`（14 个重导出或改内容、新增 `0037`）、`managed-ga/patches/manifest.md`。
+- `gui/src/lib/ga-baseline.gen.ts`（脚本生成）。
+- `core/src/managed_model_probe.rs`、`core/Cargo.toml`、`core/Cargo.lock`。
+- `runner/tests/test_managed_ga_no_tool_retry.py`（新）、`test_managed_ga_llmcore.py`、`test_managed_ga_probe_parity.py`。
+- `docs/ga-baseline.md`、`docs/managed-ga-runtime/model-configuration.md`、`docs/project-status.md`（只改基线表那一行）、devlog 新篇与 `docs/devlog/README.md` 一行。
+- `.scratch/main-chat/entry-layer-eval/`：`run.py`（变体 `v9s62`、`--control` 收派活两套）、`README.md`、两套 `results.md`。三套 `results.json` 被 gitignore，原始记录只在 worktree 里。
+
+本节（`## 报告`）是另一个提交。
+
+### 7. 看到但没改的（Open risks）
+
+- **要 JC 裁**：`docs/devlog/deferred.md`「「测试模型」改走内核进程」的启动信号「对齐用的那组常量在一次基线升级里要改三处以上」触发了——这一轮改 1 个（`ENGINE_OPENAI_USER_AGENT` 从写死变成模板），新加 6 个，另加按平台取 OS 的代码。本票照票面在 Core 里对齐，没改走内核进程。
+- 「测试模型」的 UA 在 Windows 上只过了类型检查，没在 Windows 上对过；CI 的 Windows job 只 `cargo check` 与几组集成测试，`the_codex_user_agent_os_is_what_ver_says` 不在 CI 跑。要在 Windows 真机上跑一次这条单测，或抓一次请求核 UA。
+- Windows ARM64 上若 Core 与打包 Python 一个原生一个模拟，架构段可能不同；Apple Silicon 上 Core 与 Python 架构不同时同理。打包 Python 升到 3.12 以后，Windows 的 `platform` 改走 WMI，要重核 `platform_uname`。
+- Gemini 签名只用拦截请求体的测试验过，没在真的 Gemini 接口上验。
+- 对齐测试不查 `show_thinking` 打开时的 `beta_parts.remove`；Galley 不设这个键（只有高级覆盖能设），打开时「测试模型」比对话多一个 beta。
+- 评测里 gpt-6.2-sol 在 `v9` 下 `p-question-parts` 两遍、`p-errand-and-question-full` 一遍第一步就上网（gpt-6.1-sol 都派了），与 `0037` 无关；换评测模型后的派活判据没量。
+- 评测脚本的问题（只记在 README，没改）：`DEFAULT_MODEL_ID` 还是已删的条目；Responses 模型落盘的拼好请求是空文件；用量汇总不计 Responses 的输出 token；`--dry-test` 的 `todo-reno-own` 写死 11 月 20 日。
+- 已装的内置用户拿不到新的 L0 与另外 5 个种子（只补缺），按现行规则。
+- 外置 GA 更新到 `5d17ade` 之后，它自己以 `>` 结尾的回复会被上游打回；Galley 不让外置 GA 写这些标签，不受影响，没改。
+- `plugins/shadow_model.py` 在每个 Galley 进程里加载、注册一个 `llm_before` 钩子，出厂不起作用；上游以后若改默认值会生效。
+- `hub.connect` 常驻检查多了 `frontends/hub_host.py` 与它的测试，都不在 Galley 的路上。
+- 票面前提的出入：标签清单漏了 `<next-suggestion>`（已补进 `0037`）；「最多 3 次」实为第三次重试直接结束运行。
+- `deferred.md` 等文档里的 `ga.py` / `llmcore.py` 行号指针没跟着挪。
+- 评测的原始 `results.json`（`wake`、`dispatch-criterion`、`dispatch-parallel`）被 gitignore，只在 worktree 里；要留就在删 worktree 前拷到主树。
+- 票面「真机步骤」一节（dev 里派子任务看静默叫醒、订阅与官方 OpenAI、Anthropic 各发一句并点「测试模型」核标识、IM 多步请求、有 Gemini key 时的多步工具任务）没做，留给主会话与 JC。
