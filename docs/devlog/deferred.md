@@ -1571,23 +1571,14 @@
 
 ---
 
-## 「测试模型」改走内核进程
+## ChatGPT 服务商的「测试模型」与模型列表并入内核进程
 
-- **状态**：已做（2026-12-07，票 `.scratch/model-test-via-engine/issues/01-model-test-via-engine.md`，[devlog](./2026-12-07-model-test-via-engine.md)；下面的「还剩的差异」「启动信号」「方案」是做之前的记录，列表也并进了内核进程。还待定的只有「待定」一条）。做之前：进行中（2026-12-07 升基线到 `9c63ffa` 时启动信号触发，JC：「1 可以开始做」。之前：2026-11-17 JC 按推荐先把测试请求的头对齐成内核的并用测试锁住，这一条等信号；当时的票已随 v0.7.9 删掉，经过见 [devlog](./2026-11-17-official-apis-no-impersonation.md)）。
-- **提出**：2026-11-17。「测试模型」是 Core 自己拼的一个请求（`core/src/managed_model_probe.rs`），对话是内核发的另一个请求。当天发现两边的请求头不一样，带 Claude Code 标识的请求花不了订阅附带的 API 额度；头对齐之后，请求体仍然不一样。
-- **还剩的差异**（票 01 之后）：
-  - 请求体：系统提示词、思考与推理强度、`cache_control`、开着透传时的 Claude Code 系统提示词，测试请求都不带。
-  - OpenAI 协议的 `Accept`：内核流式，测试请求非流式。
-- **启动信号**（任一条）：有人报「测试模型通过，但第一句话因为请求体或端点的原因失败」；或对齐用的那组常量在一次基线升级里要改三处以上。
-- **方案**：「测试模型」不再自己拼请求，起一个一次性的内核进程，用这个模型的生效配置发一个真实的最小请求。外置 GA 的环境检查已经有同样的做法（`core/src/runner_commands/probe.rs` 的 `run_smoke`）。「读取模型列表」内核没有对应请求，留在 Core。
-- **实施要点**：
-  - 每次测试多一次起进程的时间，而贴入密钥后会自动测一次，首次引导也走这条路，要量过再定。
-  - 现在的报错文案按 HTTP 状态码分（401、403、404、429 各一句），内核给的是一段文字，要重新解析或让内核把状态码带出来。
-  - 测试的花费说明是「最多 1 个输出 token」，走内核后要重新核对上限怎么设。
-  - 做完后删掉 Core 里镜像内核请求头的常量和 `runner/tests/test_managed_ga_probe_parity.py`。
-  - 只动内置内核，外置 GA 零变化。
-- **待定**：自动测试与手动点「测试模型」要不要走同一条路；ChatGPT 登录的服务商（现在有自己的测试请求）要不要一起并过来。
-- **关联**：`docs/ga-baseline.md` 的耦合点清单（票 01 新增的那一条）；`docs/managed-ga-runtime/model-configuration.md`。
+- **状态**：暂缓（2026-12-07 主会话按台账规则从「「测试模型」改走内核进程」拆出：那一条已经做完，落成 [devlog](./2026-12-07-model-test-via-engine.md)，票 `.scratch/model-test-via-engine/issues/01-model-test-via-engine.md`；原条目的「自动测试与手动点要不要走同一条路」做的时候定了：所有调用都走同一个一次性内核进程。剩下这一条没裁）。
+- **提出**：2026-11-17（原条目的「待定」）。其他服务商的「测试模型」和模型列表自 2026-12-07 起由一次性内核进程发，请求就是内核为对话发的那个；ChatGPT 登录的服务商（`auth_kind = chatgpt_codex_oauth`）仍走 Core 自己的 `core/src/chatgpt_siwc.rs`（`test_connection`、`list_model_slugs`），它的请求头是照着补丁 `0007` 写的另一份。
+- **启动信号**（任一条）：有人报「ChatGPT 的模型测试通过，但对话失败」；或一次基线升级、或 `0007` 自己的改动，让订阅路径的请求头或请求体变了，`chatgpt_siwc` 的测试要跟着照抄。
+- **方案**：同一个一次性进程（`runner/managed_model_probe.py`）也建 `codex_backend` 会话；访问令牌由 Core 现取、经 stdin 交给它（不走凭据 IPC），测试与列表都由内核发。订阅的套餐错误码（`chatgpt_siwc::ChatgptPlanError`）要原样带回 GUI。
+- **实施要点**：内核没有列模型的请求，订阅的模型目录现在是 Core 读的，并过来要在进程里另写；令牌刷新仍留在 Core。只动内置内核，外置 GA 零变化。
+- **关联**：`core/src/chatgpt_siwc.rs`；`managed-ga/patches/manifest.md` 的 `0007`；[Sign in with ChatGPT](./2026-10-20-sign-in-with-chatgpt.md)。
 
 ---
 

@@ -1,6 +1,6 @@
 # 「测试模型」与「读取模型列表」改走一次性内核进程
 
-Status: ready-for-agent（2026-12-07 JC：「1 可以开始做」，启动 deferred「「测试模型」改走内核进程」）
+Status: needs-dogfood（2026-12-07 快进合入 `79437454`、`a2af06ab`。主会话验收：逐块读过 `runner/managed_model_probe.py`、`core/src/managed_model_probe/engine.rs` 与缩小后的 `managed_model_probe.rs`；用新入口对官方 OpenAI 那条真跑测试与列表，结果与代理报告一致（上限 16、实用 16 个输出 token，列表 100 个）；pytest、mypy、ruff、vitest、Core 探针单测都过。还剩：dev 代验；JC 验贴密钥后自动测试的等待与 Windows；JC 未裁：列表并进内核进程的默认、`modelTestCostHint` 新文案）
 
 ## 背景
 
