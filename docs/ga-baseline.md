@@ -23,7 +23,7 @@ Locked commit: `9c63ffa5e7b089287ffde59c21506eddab5217e2`
 - Tree hash: `0530adefd91ca7833812f261506fce8baa661d48`
 - Source: `lsdefine/GenericAgent` upstream `main`
 - Date audited: 2026-12-07
-- Shipped in: 未发布（目标 v0.7.13）
+- Shipped in: `v0.7.13` (2026-12-07)
 - Note: "current baseline" = latest **audited** commit. What a released
   build actually **ships** can lag one release behind — see
   [project status](./project-status.md) for the shipped baseline.

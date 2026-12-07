@@ -10,19 +10,24 @@ not current rules).
 
 ## Current Target
 
-- Package version: `0.7.12`.
-- Git tag / GitHub Release: `v0.7.12` is the current published stable release
-  (tagged at `5e921a99` on 2026-11-23, published 2026-11-23, GitHub Latest).
+- Package version: `0.7.13`.
+- Git tag / GitHub Release: `v0.7.13` is the current published stable release
+  (tagged at `f52947dc` on 2026-12-07, published 2026-12-07, GitHub Latest).
 - Agent API schema: `schemaVersion: 3` (since the Goal removal on
   2026-10-13, first shipped in `v0.7.0`; `2` first shipped in `v0.5.0`). The
   server keeps answering `1` and `2` for every command that did not change;
   every goal command, v1 and v2, is `unknown_command` under every pin.
-- Release tier: stable patch; default update channel points at `v0.7.12`.
+- Release tier: stable patch; default update channel points at `v0.7.13`.
   `beta` is kept as a legacy alias for older builds.
-- Shipped GA baseline: `d66509b` (audited 2026-11-03, shipped in
-  `v0.7.6` … `v0.7.12`; `llmcore.py`'s text protocol split into `legacy_llmcore.py`,
-  one `0001` hunk so managed memory distillation still reads L0, no Galley
-  code change). The previous `a9a36b4` shipped `v0.7.1` … `v0.7.5`,
+- Shipped GA baseline: `9c63ffa` (audited 2026-12-07, shipped in
+  `v0.7.13`; upstream's no-tool retry now also fires on replies ending in
+  `>`, so new managed patch `0037` spares Galley's own closing tags; the
+  Codex request fingerprint goes only to third-party Responses endpoints, and
+  "Test model" follows the engine's request). The previous `d66509b`
+  (audited 2026-11-03) shipped `v0.7.6` … `v0.7.12` (`llmcore.py`'s text
+  protocol split into `legacy_llmcore.py`, one `0001` hunk so managed memory
+  distillation still reads L0, no Galley code change); `a9a36b4` shipped
+  `v0.7.1` … `v0.7.5`,
   `b70079d` `v0.7.0`, on top of `5205f40` (audited 2026-10-18, never
   shipped on its own; upstream's new mykey store broke the managed loader,
   fixed in the runner); `f308ee7` shipped `v0.6.1` … `v0.6.2`, `1b6442f`
@@ -40,6 +45,42 @@ Release paragraphs (newest first) keep only the latest three releases;
 every older release's narrative lives in its release devlog (the
 [devlog index](./devlog/README.md) lists them). Two older paragraphs stay
 for now, `v0.6.1` and `v0.4.16`: each holds one fact its devlog does not.
+
+`v0.7.13` (2026-12-07) is a patch two weeks after `v0.7.12`. Two things
+change the app. From GitHub issue #36: an added model the provider no longer
+lists (retired since, or typed by hand) now leads the provider card's
+可添加模型 list marked 「· 服务商未列出」 with the same 已添加 / 移除
+toggle, where before it was a read-only chip and only the 我的模型 row menu
+could remove it (`7f708ea3`, GUI only). And the GA baseline moves
+`d66509b` -> `9c63ffa` (JC ruled to bump before tagging, after the bump
+commit was pushed): upstream sends Gemini's thought signatures back on
+OpenAI-compatible endpoints (not run against Gemini), handles tool calls
+that share one stream index, and counts usage once; its no-tool retry now
+also fires on replies ending in `>`, which Galley's `<no-reply/>`,
+`</subtask>` and `</next-suggestion>` endings would trip, so new managed
+patch `0037` exempts them; its Codex request fingerprint reaches
+third-party Responses endpoints only (`0033` keeps the official OpenAI
+host free of it, `0007` keeps ChatGPT sign-in to the two ids it was
+verified with), and Core's "Test model" follows the engine's new OpenAI
+request (`d10807a5`, devlog
+[2026-12-07](./devlog/2026-12-07-ga-upstream-upgrade-d66509b-to-9c63ffa.md)).
+No migration, no Agent API change, `cli/` untouched. Pre-flight: the
+executor agent's full upgrade verification in its worktree (bundled-runtime
+gate on `mac-x64`, pytest 940, `cargo test` 1,467; on `gpt-6.2-sol` with
+`0037` no run of 26 was sent back, without it 10 of 11); the six gate
+scripts on main; `check.yml` green on `f52947dc` (run 47766797999), all
+seven jobs; a dev walk of ChatGPT sign-in, official OpenAI, official
+Anthropic, a relay and main-chat dispatch and wake, with the retry prompt
+absent from the engine logs. One draft (release run 47770351984); the main
+session checked the Intel DMG read-only, installed it on the Mac at JC's
+request and walked S1 (the app up, four channels, the main chat answering,
+"Test model" passing on the official OpenAI model and on a relay) and S2 (a
+hand-added model leading the list as 「· 服务商未列出」, laid out right in
+WebKit, then removed from the card, 我的模型 and the model menu). JC
+approved publish; W1 and G1 were not walked. Stable promoted and verified
+the same session (run 47786658872), and the in-app updater took a restored
+`v0.7.12` on JC's main Mac to `v0.7.13`. Full narrative: devlog
+[2026-12-07-v0.7.13-release](./devlog/2026-12-07-v0.7.13-release.md).
 
 `v0.7.12` (2026-11-23) is a patch three days after `v0.7.11`, 9 commits at
 the start. One thing changes the app, from GitHub issue #34 (Windows, a
@@ -99,35 +140,6 @@ closed-browser case on Windows passing (the rest of W1 not reported). Stable pro
 44693272694). Full narrative: devlog
 [2026-11-20-v0.7.11-release](./devlog/2026-11-20-v0.7.11-release.md).
 
-`v0.7.10` (2026-11-19) is a patch two days after `v0.7.9`, 16 commits at
-the start. One thing changes the app, from GitHub issue #33: updates reach
-users who cannot reach GitHub. The updater and Core's own requests (Test
-model, saving an image from a URL, Sign in with ChatGPT) follow the OS
-proxy (macOS system configuration, the Windows registry; no PAC, no SOCKS),
-where before only proxy environment variables were read; "Test model" and
-the model list connect directly to an endpoint on this machine. Settings →
-General has 更新加速地址 (Update proxy prefix): one field, empty by default,
-no presets; the update check and the download each try
-`<prefix><original URL>` first and the original URL once after it, and the
-check times out after 20 seconds. Settings → About words an unreachable
-channel as a network failure and links to the setting. No migration, no
-Agent API change, `cli/` untouched; no bundled-runtime gate
-(`managed-ga/`, `runner/`, `scripts/` untouched). GA baseline unchanged at
-`d66509b`: upstream `main` was 19 commits past it at `6d44d31`, not
-followed; one of the new ones widens the engine's no-tool retry to any
-reply ending in `>`, which Galley's `<no-reply/>` replies would trip, so
-the next bump needs a patch first. Pre-flight: gates in the ticket worktree
-and the six gate scripts on main; `check.yml` green on the bump commit
-`de87a9dd` (run 44484859010), all seven jobs. One draft (release run
-44488026001); the main session checked the Intel DMG read-only and walked
-the Mac smoke on the installed draft at JC's request (the main chat
-answering, the prefix field with a working and a dead prefix, "Test
-model"); JC approved publish. Not seen on any machine: the OS proxy being
-read (JC ruled the Mac's network settings out of the smoke), a download
-through the prefix (nothing newer to download), W1. Stable promoted and
-verified the same session (run 44494723011). Full narrative: devlog
-[2026-11-19-v0.7.10-release](./devlog/2026-11-19-v0.7.10-release.md).
-
 `v0.6.1` (2026-10-07) is a patch two days after `v0.6.0`, 16 commits. It
 ships the GA baseline `f308ee7` and three managed prompt rounds: the runtime
 prompt describes Galley from a feature map and points configuration requests
@@ -175,18 +187,24 @@ day. Full narrative: devlog
 
 ## Current Release State
 
-`v0.7.12` is published and promoted as the live stable release (published
-2026-11-23 03:01 UTC). The default `updates/stable/latest.json` channel points
-at `v0.7.12`, with the legacy `updates/beta/latest.json` alias pointing at the
+`v0.7.13` is published and promoted as the live stable release (published
+2026-12-07 09:06 UTC). The default `updates/stable/latest.json` channel points
+at `v0.7.13`, with the legacy `updates/beta/latest.json` alias pointing at the
 same version for older installed builds. The live verifier passed for both
 channels across all three platforms (darwin-aarch64, darwin-x86_64,
-windows-x86_64), in the promote run (45103513973) and again locally (channel
-branch at `688c7a8c`); a plain `curl` read 0.7.12 on both at 03:02 UTC,
-right after promote. One draft cut (release run 45099794121, tag on
-`5e921a99`); the main session installed the Intel DMG and walked S1 and S2
-at JC's request, and JC approved publishing; W1 was not walked and is owed
-under Unreleased On Main. The bundled-runtime gate passed on `mac-x64`;
-`check.yml` was green on `5e921a99` (run 45097869902), all seven jobs.
+windows-x86_64), in the promote run (47786658872) and again locally (channel
+branch at `bfd65a5d`); a plain `curl` read 0.7.13 on both at 09:08 UTC,
+about a minute after promote. One draft cut (release run 47770351984, tag on
+`f52947dc`); the main session installed the Intel DMG and walked S1 and S2
+at JC's request, and JC approved publishing; W1 and G1 were not walked and
+are owed under Unreleased On Main. The bundled-runtime gate passed on
+`mac-x64` in the upgrade ticket's worktree; `check.yml` was green on
+`f52947dc` (run 47766797999), all seven jobs.
+
+`v0.7.12` (2026-11-23): one draft cut (release run 45099794121, tag on
+`5e921a99`), the main session installed the Intel DMG and walked S1 and S2
+at JC's request and JC approved publishing, W1 not walked; promote run
+45103513973; the bundled-runtime gate passed on `mac-x64`.
 
 `v0.7.11` (2026-11-20): one draft cut (release run 44685554316, tag on
 `625067bf`), the main session installed the Intel DMG and walked S1 and S2
@@ -334,10 +352,16 @@ Post-release follow-up:
    Windows hops passed too and migrations 053–057 each ran on a real older
    database there, 057 in this update. It is the first update through the
    new NSIS pre-install hook, and it did not break the restart. This is a
-   user's report passed on, not a walk of the Windows checklist. The macOS hops `v0.7.0` → … → `v0.7.9` stay unobserved, and so does every
-   hop on JC's main Mac: it was installed straight from the draft all twelve
-   times (`v0.7.12` included); the CDN served
-   0.7.12 without cache-bust at 03:02 UTC on 2026-11-23, right after promote. `v0.6.2` → `v0.7.0` passed on JC's
+   user's report passed on, not a walk of the Windows checklist. The macOS hops `v0.7.0` → … → `v0.7.9` stay unobserved; JC's main Mac was
+   installed straight from the draft twelve times up to `v0.7.12`. `v0.7.12` →
+   `v0.7.13` passed on JC's main Mac (Intel) through the in-app updater, walked
+   by the main session the day of the release (2026-12-07): the draft install
+   was swapped for the kept `v0.7.12` copy (no migration between them), which
+   showed 「新版本 · 就绪」 in the top bar within about 25 s of launch
+   (auto-download on); 「重启并更新」 at 09:09:31 UTC, Core of 0.7.13 live at
+   09:09:44 with the browser bridge and four IM supervisors back, About reading
+   v0.7.13 已是最新版本. The CDN served 0.7.13 without cache-bust at 09:08 UTC,
+   about a minute after promote. `v0.6.2` → `v0.7.0` passed on JC's
    Windows machine (2026-10-23, same session as the release; H1 in the
    release devlog): after the restart the app reads 0.7.0, the old sessions
    and model settings are there, and the main chat works, so migrations
@@ -390,15 +414,26 @@ Post-release follow-up:
 
 ## Unreleased On Main
 
-Release-scope truth is `git log v0.7.12..HEAD`. Merged since `v0.7.12`:
-the release docs; issue #36, an added model the provider no longer lists
-is removable on its provider card (`7f708ea3`, GUI only); and the GA
-baseline `d66509b` -> `9c63ffa` with managed patch `0037` (upstream's new
-no-tool retry spares Galley's own closing tags) and "Test model" following
-the engine's new OpenAI request (`d10807a5`, devlog
-[2026-12-07](./devlog/2026-12-07-ga-upstream-upgrade-d66509b-to-9c63ffa.md)).
-Both go out as `v0.7.13` (release devlog
-[2026-12-07](./devlog/2026-12-07-v0.7.13-release.md)).
+Release-scope truth is `git log v0.7.13..HEAD`. Merged since `v0.7.13`:
+the release docs only.
+
+**Owed from the `v0.7.13` smoke** (the list is in the release devlog). The
+main session installed the Intel DMG and walked S1 and S2 at JC's request,
+and walked the in-app update from `v0.7.12` on the same Mac after promote.
+Not seen:
+
+- W1: "Test model" on an OpenAI relay model on Windows (the engine-matching
+  user agent's Windows branch, `RtlGetVersion` plus the processor
+  architecture, has only been type-checked; `check.yml`'s Windows job does
+  not run that unit test), S2 on Windows, and the 「Project folder」 steps
+  still owed from `v0.7.12`.
+- G1: a Gemini 3 model over an OpenAI-compatible endpoint through a task with
+  two or three tool calls (upstream's thought-signature fix has not been run
+  against Gemini).
+- Issue #36 is answered after the release (JC's call, 2026-12-07).
+- JC to rule: the deferred entry 「「测试模型」改走内核进程」 met its start
+  signal in this bump (the matching constants: 1 changed, 6 added, plus
+  per-platform OS detection).
 
 **Owed from the `v0.7.12` smoke** (the list is in the release devlog). The
 main session installed the Intel DMG and walked S1 and S2 at JC's request.
@@ -883,10 +918,10 @@ config through env and aligns with dcapp's read side. That vote is closed.
 | Data migration | Migrations run through `057_todo_series.sql`; v0.2.16 added managed-model custom `context_win` persistence; v0.2.15 added message telemetry persistence for final-answer footer metadata; v0.2.10 added a safe pre-plugin migration guard through 023 and best-effort child-row recovery from local backups for the v0.2.9 table-rebuild cascade hazard | [B4 M8](./archive/refactor/B4-M8-sub-plan.md) |
 | Process lifecycle | v0.2.11 ships bridge parent watchdogs and duplicate-startup suppression to prevent background process pile-up | [release / update SOP](./release-update-sop.md) |
 | Scheduled tasks | Shipped in v0.4.0: daily / weekly / monthly auto-start sessions, per-task model, approval-blocked notifications (gone with approval, 2026-10-05), missed-run catch-up; v0.4.2 adds the trust surface (failure badge / notifications, next-fire preview, Run now, launch-at-login hint) | [devlog](./devlog/2026-07-30-scheduled-tasks-trust-polish.md) |
-| Release path | v0.7.12 stable patch is published and promoted on the stable update channel | [release / update SOP](./release-update-sop.md) |
+| Release path | v0.7.13 stable patch is published and promoted on the stable update channel | [release / update SOP](./release-update-sop.md) |
 | Channels | Four managed IM channels: WeChat, Feishu, Telegram, Discord. Discord (v0.4.7) is the first parallel-supervision-context channel — one channel = one supervisor context | [Discord shipping devlog](./devlog/2026-08-13-discord-channel-shipped.md) |
 | Windows | Windows x64 remains the supported release target; Windows ARM is deferred until the release workflow and smoke path are added | [Windows checklist](./windows-build-checklist.md) |
-| GA baseline | Audited upstream `9c63ffa` (2026-12-07), not shipped yet (target `v0.7.13`; new managed patch `0037`, "Test model" follows the engine's new OpenAI request); `d66509b` (audited 2026-11-03) shipped in `v0.7.6` … `v0.7.12` (`a9a36b4` shipped `v0.7.1` … `v0.7.5`, `b70079d` shipped `v0.7.0`, `f308ee7` shipped `v0.6.1` … `v0.6.2`, `1b6442f` shipped `v0.5.1` … `v0.6.0`, `efb3bc6` shipped `v0.4.11` … `v0.5.0`; pre-rewrite SHAs like `1d3c1a09`/`5257dec` no longer resolve on official `main`) | [GA baseline](./ga-baseline.md) |
+| GA baseline | `9c63ffa` (audited 2026-12-07) shipped in `v0.7.13` (new managed patch `0037`, "Test model" follows the engine's new OpenAI request); `d66509b` (audited 2026-11-03) shipped in `v0.7.6` … `v0.7.12` (`a9a36b4` shipped `v0.7.1` … `v0.7.5`, `b70079d` shipped `v0.7.0`, `f308ee7` shipped `v0.6.1` … `v0.6.2`, `1b6442f` shipped `v0.5.1` … `v0.6.0`, `efb3bc6` shipped `v0.4.11` … `v0.5.0`; pre-rewrite SHAs like `1d3c1a09`/`5257dec` no longer resolve on official `main`) | [GA baseline](./ga-baseline.md) |
 
 ## Compact Timeline
 
@@ -909,7 +944,7 @@ Detailed phase narratives are intentionally not duplicated here. Use:
 
 ## Release Version Rules
 
-- Current package metadata uses `0.7.12`. For the next release, bump every
+- Current package metadata uses `0.7.13`. For the next release, bump every
   file checked by `scripts/check-version-consistency.mjs` and run it with
   `--tag=vX.Y.Z` before tagging; `release.yml` enforces the same gate at tag
   time.
