@@ -430,7 +430,10 @@ Not seen:
 - G1: a Gemini 3 model over an OpenAI-compatible endpoint through a task with
   two or three tool calls (upstream's thought-signature fix has not been run
   against Gemini).
-- Issue #36 is answered after the release (JC's call, 2026-12-07).
+- Issue #36 was answered after the release (2026-12-07,
+  issuecomment-7477775288; the issue stays open): the card removes it in
+  `v0.7.13`, 我的模型's row menu removed it before, walked on macOS only.
+  Waiting for the reporter's word on Windows.
 - JC to rule: the deferred entry 「「测试模型」改走内核进程」 met its start
   signal in this bump (the matching constants: 1 changed, 6 added, plus
   per-platform OS detection).
