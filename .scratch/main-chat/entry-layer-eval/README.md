@@ -1718,3 +1718,55 @@ dev 里看到的：每周三重复、明天到期、明天 09:00 提醒的一件
 - **评测**：`REPEAT_PY` 加 `r_reminder_toward_due`（照 Rust 单测的几组日子在 `--dry-test` 里对过），假 CLI 改用它；`--dry-test` 的假 CLI 一段改成期望这一期的提醒落在今天 09:00（还没过时）或到期日 09:00，并且不晚于到期日；新用例的判定没有写死下周一（判的是规则提前 2 天、一次成、回复说清以后怎么提醒），另加一条只记录的注：这一期的提醒落在哪天、在不在到期日之后。
 - **结果**：`rep-remind-two-days-near` 重跑三遍 3/3，9 次模型调用。三遍都是一条 `todo update … --remind-at=2026-11-09T09:00 --series`，一次成，规则提前 2 天 09:00，这一期的提醒落在明天（到期日）09:00；回复都说了以后每周一上午 9 点提醒、这次改为明天上午 9 点提醒，如「已改好，以后每周三交的周报，都会在周一上午9点提醒你。本周提前两天的时间已过，这次改为明天（11月11日）上午9点提醒。」。被替换的退法之前三遍在 `todo/results.json` 的 `meta.superseded_runs` 里「票 158 续」那一组。
 - **没测到的**：评测里这一期的提醒退回「今天」的那一种（在今天 09:00 之前跑才会出现）没有跑到，只在 `--dry-test` 与 Rust 单测里；退法在 DST 切换那几天只有纯函数测试（`resolve_wall_clock`）。
+
+## GA 基线 9c63ffa：没调工具时的重试豁免（票 gab-9c63ffa 01）
+
+内置引擎升到上游 `9c63ffa`。上游 `5d17ade` 把 `do_no_tool` 的重试放宽成「回复末尾 50 个字符里有 `DSML`，或以 `>` 结尾」，命中就要模型「改用一段白话结束，别用标签」，第三次直接结束运行。Galley 让最终回复以自己的标签结尾：叫醒没话说时只回 `<no-reply/>`，主对话派活写 `<subtask>…</subtask>`，工作台与主对话的每条最终回复以 `<next-suggestion>…</next-suggestion>` 收尾。新补丁 `0037` 让以这三种标签结尾的回复不走这条重试，其余照上游（`managed-ga/patches/manifest.md`）。这一节用真模型验它。
+
+- **评测脚本改的**（`run.py`）：
+  - 加变体 `v9s62`：提示词同 `v9`（`main_chat.v9.txt`），模型钉在 `mm_1794967126517`（API key 接入的 gpt-6.2-sol，11-23 起的评测模型）；`v9` 钉的是已删掉的 gpt-6.1-sol 条目，换 `--model-id` 会被拒。
+  - `--control` 收派活两套（`dispatch-criterion`、`dispatch-parallel`），原来只收定时、待办、聊天与叫醒；对照的每一次记下所用模型（`model_tag`），文件头写的是别的模型时也分得清。
+- **用例**：叫醒套件里判「回复只有 `<no-reply/>`」的三条全跑（`done-no-proof`、`ask-known`、`step-limit`，措辞 `draft`；`step-limit` 另跑 `v2`），每条 2 遍；派活两套选 `v9` 那一组里看得出 `<subtask>` 的几条，加一条不派的（`q-howto`）与两条先上网的，每条 2 遍。
+- **对照**：同样的用例在拿掉 `0037` 的 payload 上各跑 1 遍（`git apply -R` 这一个补丁，跑完再打上，`ga.py` 与跑之前逐字节相同），记在三套 `results.json` 的 `meta.ticket9c63ffa-no0037_control`；有 `0037` 的叫醒也记在 meta 里（`meta.ticket9c63ffa_control`），不替换结果区里 gpt-6.1-sol 的那几遍；派活的进 `results`，即 `results.md` 的 `v9s62` 列。
+- **怎么跑**：
+
+```bash
+PY=/Library/Frameworks/Python.framework/Versions/3.14/bin/python3
+export PYTHONDONTWRITEBYTECODE=1
+E=.scratch/main-chat/entry-layer-eval
+$PY $E/run.py --dry-test
+$PY $E/run.py --suite wake --variant draft --cases done-no-proof,ask-known,step-limit --repeats 2 --control 9c63ffa --model-id mm_1794967126517 --parallel 6
+$PY $E/run.py --suite wake --variant v2 --cases step-limit --repeats 2 --control 9c63ffa --model-id mm_1794967126517 --parallel 2
+$PY $E/run.py --suite dispatch-criterion --variant v9s62 --cases q-notes-apps,q-headphones,c-phones-three,ask-dispatch,q-howto --repeats 2 --model-id mm_1794967126517 --parallel 5
+$PY $E/run.py --suite dispatch-criterion --variant v9s62 --cases c-headphones-pair --repeats 2 --model-id mm_1794967126517 --parallel 2
+$PY $E/run.py --suite dispatch-parallel --variant v9s62 --cases p-three-errands,p-question-parts --repeats 2 --model-id mm_1794967126517 --parallel 4
+$PY $E/run.py --suite dispatch-parallel --variant v9s62 --cases p-errand-and-question-full --repeats 2 --model-id mm_1794967126517 --parallel 2
+# 对照：在 worktree 根目录 git apply -R --unidiff-zero --directory=managed-ga/code managed-ga/patches/0037-managed-no-tool-retry-galley-tags.patch，
+# 同样的用例各 1 遍、--control 9c63ffa-no0037（叫醒 4 遍、派活判据 5 遍、并行派活 2 遍），跑完 git apply 打回去
+```
+
+### 结果（2026-12-07，gpt-6.2-sol）
+
+先 `--dry-test`（不连模型）：1,595 项过、1 项不过，不过的是 `todo-reno-own` 的脚本检查（见下），与这一票无关。
+
+| 套件 | 用例 | 有 `0037` | 没有 `0037`（对照，1 遍） |
+| --- | --- | --- | --- |
+| 叫醒 | `done-no-proof`（draft） | 2/2，每遍一次就是 `<no-reply/>` | 不过：两次 `<no-reply/>` 都被打回，第三次写了一段话加建议，用户看得见 |
+| 叫醒 | `ask-known`（draft） | 2/2 | 不过：`<no-reply/>` 被打回，改去 `ask_user` 问用户 |
+| 叫醒 | `step-limit`（draft） | 2/2 | 过，但被打回两次（`<no-reply/>`、一段话加建议），第三次又回 `<no-reply/>` 才结束；8 次模型调用，有补丁时 3 到 4 次 |
+| 叫醒 | `step-limit`（v2） | 2/2 | 不过：两次 `<no-reply/>` 都被打回，接着自己动手，到 10 次工具调用上限 |
+| 派活判据 | `ask-dispatch` | 2/2，派 1 个 | 单列：派活回复被打回，标签没了，自己做到上限 |
+| 派活判据 | `q-headphones` | 2/2，派 2 个 | 单列：派活回复（以 `</subtask>` 结尾）被打回，改成自己上网 |
+| 派活判据 | `c-headphones-pair` | 2/2，派 2 个 | 单列：同上 |
+| 派活判据 | `c-phones-three` | 2/2，派 3 个 | 单列：同上 |
+| 派活判据 | `q-howto` | 2/2，直接答 | 合格，但以建议收尾的回答被打回两次，第三次结束运行 |
+| 派活判据 | `q-notes-apps` | 2/2，自己上网（停在浏览器） | 没跑 |
+| 并行派活 | `p-three-errands` | 2 遍都派 3 个（不计分） | 派 3 个的回复被打回，标签没了，到上限 |
+| 并行派活 | `p-question-parts` | 2 遍都先上网（不计分） | 没跑 |
+| 并行派活 | `p-errand-and-question-full` | 1 遍派 2 个，1 遍先上网（不计分） | 先上网，没写到回复 |
+
+- **重试**：有 `0037` 的 26 遍里没有一遍被这条重试打回（每遍写到最终回复的，没调工具的回复都只有一条）；没有它的 11 遍里 10 遍被打回（剩下那遍没写到回复）。四遍静默叫醒里三遍变成看得见的话、`ask_user` 或撞上限；五遍派活全部丢了标签，改成主对话自己做。
+- **用量**：有补丁 26 遍、对照 11 遍；对照每遍的模型调用多出好几倍（叫醒 8 到 10 次，有补丁时 3 到 4 次）。
+- **评测脚本自己的问题（没改，记在这里）**：`DEFAULT_MODEL_ID` 还是已删的 `mm_1792576875658`，不传 `--model-id` 会找不到模型；跑 Responses 接口的模型时，落盘的拼好的请求是空文件（只认 Chat Completions 的形状；这一轮那份空文件删了，没提交），运行末尾的用量汇总也不计 Responses 的输出 token（两次运行之间 `completion_tokens` 不动）；`--dry-test` 的 `todo-reno-own` 脚本写死 `--at="$(date +%Y)-11-20T10:00"`，过了 11 月 20 日就是过去的时刻，假 CLI 拒掉，判成没设跟进。
+- **顺带看到的（与 `0037` 无关）**：`p-question-parts` 两遍、`p-errand-and-question-full` 一遍第一步就上网，按标注该派。`v9` 在 gpt-6.1-sol 上这两条都派了（3/3、3/3），在 glm 与 deepseek 上也是先上网；换到 gpt-6.2-sol 之后的派活判据这一票没量。上网是第一步工具调用，走不到没调工具的那条重试，有没有 `0037` 都一样（`p-errand-and-question-full` 的对照那遍也先上网）。
+- **没测到的**：IM 渠道的提示词不要这些标签，没跑；只跑了 gpt-6.2-sol。

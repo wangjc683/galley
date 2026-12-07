@@ -860,7 +860,9 @@ def test_without_the_codex_backend_ga_headers_are_unchanged(
     assert headers["originator"] == "codex_exec"
     assert headers["Authorization"] == f"Bearer {sess.api_key}"
     assert "session_id" not in headers
-    assert "store" not in net.posts[0]["payload"]
+    # GA c756c46 sends `store: false` on every Responses request; 0007 no
+    # longer adds its own.
+    assert net.posts[0]["payload"]["store"] is False
 
 
 # (error.code, HTTP status, retried, text the message must carry)
@@ -1437,7 +1439,9 @@ def _serve_timed(
     resp = _TimedResponse(lines, clock, wait)
     posts = _serve_once(monkeypatch, resp)
     usage: list[Any] = []
-    monkeypatch.setattr(llmcore, "_record_usage", lambda u, _mode: usage.append(u))
+    # GA ea8f75b: the Chat stream records its usage once, after the stream,
+    # with None when no usage event came; `_record_usage` returns on that.
+    monkeypatch.setattr(llmcore, "_record_usage", lambda u, _mode: usage.append(u) if u else None)
     return resp, posts, usage
 
 
@@ -1520,6 +1524,88 @@ def test_deadline_cut_keeps_heads_and_places_the_marker() -> None:
     assert [b["type"] for b in out] == ["thinking", "text", "tool_use"]
     assert out[1] == {"type": "text", "text": marker}
     assert cut([]) == (marker, [{"type": "text", "text": marker}])
+
+
+def test_chat_tool_calls_sharing_an_index_stay_separate_calls() -> None:
+    """GA c7defaf: a provider that sends every tool call on index 0. A new id
+    starts a new call, and so does, without ids, a new name after arguments
+    that look complete."""
+    chunks, blocks = _parse_oai(
+        _oai_stream(
+            {"content": "two reads"},
+            {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_1",
+                        "function": {"name": "file_read", "arguments": '{"path": '},
+                    }
+                ]
+            },
+            {"tool_calls": [{"index": 0, "function": {"arguments": '"a.txt"}'}}]},
+            {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_2",
+                        "function": {"name": "file_read", "arguments": '{"path": "b.txt"}'},
+                    }
+                ]
+            },
+            {
+                "tool_calls": [
+                    {"index": 0, "function": {"name": "code_run", "arguments": '{"script": "ls"}'}}
+                ]
+            },
+        )
+    )
+    assert chunks == ["two reads"]
+    assert [(b["id"], b["name"], b["input"]) for b in blocks if b["type"] == "tool_use"] == [
+        ("call_1", "file_read", {"path": "a.txt"}),
+        ("call_2", "file_read", {"path": "b.txt"}),
+        # No id came with it: none is made up.
+        ("", "code_run", {"script": "ls"}),
+    ]
+
+
+def test_a_whitespace_runaway_in_a_later_call_on_the_same_index_is_cut() -> None:
+    """Patch 0030 on GA c7defaf's per-index list: the call that runs away is
+    the one being read, the last on its index; the calls before it on that
+    index keep their arguments, and reading stops as it always does."""
+    lines = _Counted(
+        _oai_stream(
+            {"content": _SUMMARY},
+            {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_1",
+                        "function": {"name": "file_read", "arguments": '{"path": "a.txt"}'},
+                    }
+                ]
+            },
+            {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_2",
+                        "function": {"name": "web_execute_js", "arguments": ""},
+                    }
+                ]
+            },
+            *(
+                {"tool_calls": [{"index": 0, "function": {"arguments": d}}]}
+                for d in (_OPENING, *_WS_RUNAWAY)
+            ),
+        )
+    )
+    chunks, blocks = _parse_oai(lines)
+    assert lines.read == 4 + _WS_PIECES_TO_TRIP < len(lines.lines)
+    assert chunks == [_SUMMARY, "\n\n" + _ARGS_MARKER]
+    assert [(b["id"], b["name"], b["input"]) for b in blocks if b["type"] == "tool_use"] == [
+        ("call_1", "file_read", {"path": "a.txt"}),
+        ("call_2", "web_execute_js", {"_raw": _OPENING}),
+    ]
 
 
 def test_do_no_tool_regenerates_on_the_deadline_marker() -> None:
@@ -1802,14 +1888,35 @@ def test_official_anthropic_api_keeps_a_configured_user_agent(
 
 # Patch 0033: toward the official OpenAI API (host exactly api.openai.com),
 # a request that is not the ChatGPT sign-in's (`codex_backend`) says nothing of
-# Codex: no `originator`, no Codex `client_metadata`, Galley's own user agent
-# unless one is configured. With those markers the official API refuses an
-# organization enrolled in a ChatGPT subscription's monthly API credit
+# Codex: no `originator`, no Codex `client_metadata`, none of the Codex CLI
+# fingerprint headers (GA c756c46), Galley's own user agent unless one is
+# configured. With those markers the official API refuses an organization
+# enrolled in a ChatGPT subscription's monthly API credit
 # (400 `codex_byok_restricted_by_api_credit_promo`).
 
 _OAI_OK = _FakeHTTPResponse(200, lines=tuple(_oai_stream({"content": "ok"})))
 _GALLEY_UA = f"Galley ({platform.system()}; {platform.machine()})"
-_CODEX_METADATA_KEYS = {"x-codex-window-id", "x-codex-installation-id"}
+# GA c756c46: the Codex CLI fingerprint of a Responses request, its
+# `client_metadata` keys and the headers `_codex_client_metadata` adds.
+_CODEX_METADATA_KEYS = {
+    "x-codex-window-id",
+    "x-codex-installation-id",
+    "session_id",
+    "thread_id",
+    "turn_id",
+    "root_turn_id",
+    "x-codex-turn-metadata",
+}
+_CODEX_HEADERS = {
+    "x-codex-beta-features",
+    "x-codex-window-id",
+    "session-id",
+    "thread-id",
+    "x-client-request-id",
+}
+# The ChatGPT sign-in's (0007) `client_metadata`, the request it was verified
+# with: no fingerprint headers, no turn metadata.
+_SIWC_METADATA_KEYS = {"x-codex-window-id", "x-codex-installation-id"}
 
 
 def _oai_request(
@@ -1835,7 +1942,11 @@ def _oai_request(
 
 
 def _codex_free(call: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    headers = {k: v for k, v in call["headers"].items() if k not in ("originator", "User-Agent")}
+    headers = {
+        k: v
+        for k, v in call["headers"].items()
+        if k not in ("originator", "User-Agent", *_CODEX_HEADERS)
+    }
     payload = {k: v for k, v in call["payload"].items() if k != "client_metadata"}
     return headers, payload
 
@@ -1853,9 +1964,13 @@ def test_official_openai_api_sends_no_codex_identity(
     assert "originator" not in headers
     assert headers["User-Agent"] == _GALLEY_UA
     assert "client_metadata" not in call["payload"]
+    assert not _CODEX_HEADERS & set(headers)
     if api_mode == "responses":
         assert set(relay["payload"]["client_metadata"]) == _CODEX_METADATA_KEYS
-    # Nothing else changes: the auth header, Accept, prompt_cache_key,
+        assert _CODEX_HEADERS <= set(relay["headers"])
+        # A plain Responses field, kept.
+        assert call["payload"]["store"] is False
+    # Nothing else changes: the auth header, Accept, store, prompt_cache_key,
     # include, instructions, the Chat body.
     assert _codex_free(call) == _codex_free(relay)
     path = "responses" if api_mode == "responses" else "chat/completions"
@@ -1880,8 +1995,22 @@ def test_codex_identity_stays_everywhere_else(
 
     assert call["headers"]["originator"] == "codex_exec"
     assert call["headers"]["User-Agent"] == sess.user_agent == llmcore.NativeOAISession.native_ua
+    assert sess.user_agent == (
+        f"codex_exec/0.172.0 ({llmcore._CODEX_UA_OS}) unknown (codex_exec; 0.172.0)"
+    )
     if api_mode == "responses":
         assert set(call["payload"]["client_metadata"]) == _CODEX_METADATA_KEYS
+        headers = call["headers"]
+        assert _CODEX_HEADERS <= set(headers)
+        key = call["payload"]["prompt_cache_key"]
+        assert headers["session-id"] == headers["thread-id"] == key
+        assert headers["x-codex-window-id"] == f"{key}:0"
+        turn = json.loads(call["payload"]["client_metadata"]["x-codex-turn-metadata"])
+        assert headers["x-client-request-id"] == turn["turn_id"]
+    else:
+        # Chat Completions requests carry no fingerprint.
+        assert not _CODEX_HEADERS & set(call["headers"])
+        assert "client_metadata" not in call["payload"]
 
 
 def test_official_openai_api_keeps_a_configured_user_agent(
@@ -1895,6 +2024,7 @@ def test_official_openai_api_keeps_a_configured_user_agent(
     # The rest of the rule still applies.
     assert "originator" not in call["headers"]
     assert "client_metadata" not in call["payload"]
+    assert not _CODEX_HEADERS & set(call["headers"])
 
 
 @pytest.mark.parametrize("session_class", ["NativeOAISession", "LLMSession"])
@@ -1930,10 +2060,15 @@ def test_the_chatgpt_sign_in_request_is_left_alone(
     assert official["url"] == "https://api.openai.com/v1/responses"
     assert official["headers"] == elsewhere["headers"]
     assert official["payload"] == elsewhere["payload"]
-    # What 0007 sends, as before: Galley's UA, no originator, Codex metadata.
+    # What 0007 sends, as before: Galley's UA, no originator, its two Codex
+    # metadata keys and `session_id` header; none of GA c756c46's fingerprint
+    # headers or turn metadata (one `session_id` header, not also `session-id`).
     assert official["headers"]["User-Agent"] == _GALLEY_UA
     assert "originator" not in official["headers"]
-    assert set(official["payload"]["client_metadata"]) == _CODEX_METADATA_KEYS
+    assert set(official["payload"]["client_metadata"]) == _SIWC_METADATA_KEYS
+    assert not _CODEX_HEADERS & set(official["headers"])
+    assert official["headers"]["session_id"] == official["payload"]["prompt_cache_key"]
+    assert official["payload"]["store"] is False
 
 
 # Patch 0034: toward the official Anthropic API (0032's host rule), a thinking
@@ -2313,3 +2448,178 @@ def test_official_anthropic_api_keeps_every_thinking_block_in_history(
     assert [
         b["signature"] for m in sess.history for b in m["content"] if b["type"] == "thinking"
     ] == ["sig-a", "sig-b", "sig-c"]
+
+
+# GA 509f518: on Chat Completions, a model named gemini returns a thought
+# signature with each tool call (`extra_content.google.thought_signature`);
+# the engine keeps it on the history's `tool_use` block (`_gemini_signature`)
+# and sends it back with that call, which Gemini 3 requires within a turn. In
+# Galley the block lives in `backend.history` as GA keeps it: the image
+# wrapper (attach mode) only adds blocks to the user message, a model switch
+# hands the same list to the next session (GA's `next_llm`), and a history
+# Core loads after a runner restart (`set_history`) is text only, with no tool
+# call left that would need one. Probes on the request bodies.
+
+_GEMINI_SIG = "c2lnLW9uZQ=="
+
+
+def _gemini_tool_call_stream() -> _FakeHTTPResponse:
+    call = {
+        "index": 0,
+        "id": "call_1",
+        "function": {"name": "file_read", "arguments": '{"path": "a.txt"}'},
+        "extra_content": {"google": {"thought_signature": _GEMINI_SIG}},
+    }
+    return _FakeHTTPResponse(
+        200,
+        lines=tuple(_oai_stream({"content": "<summary>read</summary>"}, {"tool_calls": [call]})),
+    )
+
+
+def _gemini_client(model: str = "gemini-3-pro-preview", cls: str = "NativeOAISession") -> Any:
+    cfg = {
+        "name": "t509",
+        "apikey": "k",
+        "apibase": "https://relay.example.test/v1"
+        if cls == "NativeOAISession"
+        else "https://relay.example.test",
+        "model": model,
+        "api_mode": "chat_completions",
+        "max_retries": 2,
+    }
+    client = llmcore.NativeToolClient(getattr(llmcore, cls)(cfg))
+    client.log_path = False  # GA's "no log": nothing written beside the payload's code
+    return client
+
+
+def _step(client: Any, content: Any, tool_results: Any = None) -> Any:
+    msg: dict[str, Any] = {"role": "user", "content": content}
+    if tool_results:
+        msg["tool_results"] = tool_results
+    return _collect(
+        client.chat(
+            [msg], tools=[{"type": "function", "function": {"name": "file_read", "parameters": {}}}]
+        )
+    )[1]
+
+
+_FILE_TEXT = [{"tool_use_id": "call_1", "content": "file text"}]
+
+
+def _sent_signatures(post: dict[str, Any]) -> list[Any]:
+    return [
+        ((tc.get("extra_content") or {}).get("google") or {}).get("thought_signature")
+        for m in post["payload"]["messages"]
+        if m.get("role") == "assistant"
+        for tc in m.get("tool_calls") or []
+    ]
+
+
+def test_the_second_step_sends_back_the_first_steps_gemini_signature(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    net = _install_network(monkeypatch, _gemini_tool_call_stream(), _OAI_OK)
+    client = _gemini_client()
+
+    first = _step(client, "read a.txt")
+    assert [tc.id for tc in first.tool_calls] == ["call_1"]
+    [use] = [b for b in client.backend.history[-1]["content"] if b["type"] == "tool_use"]
+    assert use["_gemini_signature"] == _GEMINI_SIG
+    _step(client, "", _FILE_TEXT)
+
+    assert _sent_signatures(net.posts[0]) == []
+    assert _sent_signatures(net.posts[1]) == [_GEMINI_SIG]
+
+
+def test_the_attach_mode_image_wrapper_keeps_the_gemini_signature(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from runner.ga_session import GaSession
+
+    net = _install_network(monkeypatch, _gemini_tool_call_stream(), _OAI_OK)
+    client = _gemini_client()
+    image = tmp_path / "shot.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
+    ga_session = GaSession(types.SimpleNamespace(llmclient=client))
+    assert ga_session.arm_image_delivery([str(image)]) == 1
+
+    _step(client, "what is in it")
+    _step(client, "", _FILE_TEXT)
+
+    first_user = net.posts[0]["payload"]["messages"][-1]
+    assert any(p.get("type") == "image_url" for p in first_user["content"])
+    assert _sent_signatures(net.posts[1]) == [_GEMINI_SIG]
+
+
+def test_a_model_switch_keeps_the_gemini_signature_and_a_claude_session_drops_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    net = _install_network(monkeypatch, _gemini_tool_call_stream(), _OAI_OK)
+    client = _gemini_client()
+    _step(client, "read a.txt")
+
+    # GA's next_llm: `self.llmclient.backend.history = lastc.backend.history`.
+    other = _gemini_client("gemini-3-flash-preview")
+    other.backend.history = client.backend.history
+    _step(other, "", _FILE_TEXT)
+    assert _sent_signatures(net.posts[1]) == [_GEMINI_SIG]
+
+    # A Claude-protocol session sends the block without the key (upstream's
+    # strip in raw_ask) and leaves the shared history as it was.
+    claude = _gemini_client("claude-test", cls="NativeClaudeSession")
+    claude.backend.history = client.backend.history
+    net.responses = [_FakeHTTPResponse(200, lines=tuple(_sse({"type": "message_stop"})))]
+    _step(claude, "and now?")
+    assert "_gemini_signature" not in json.dumps(net.posts[2]["payload"])
+    assert any(
+        b.get("_gemini_signature") == _GEMINI_SIG
+        for m in client.backend.history
+        for b in m["content"]
+        if isinstance(b, dict)
+    )
+
+
+def test_a_history_core_loads_has_no_tool_call_to_sign(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from runner.ga_session import GaSession
+
+    net = _install_network(monkeypatch, _OAI_OK)
+    client = _gemini_client()
+    # What Core sends after a runner restart (`load_history`): each message's
+    # text, so the tool calls of earlier turns, and their signatures, are not
+    # in the history at all.
+    GaSession(types.SimpleNamespace(llmclient=client)).set_history(
+        [
+            {"role": "user", "content": "read a.txt"},
+            {"role": "assistant", "content": "<summary>read</summary>\nIt says hello."},
+        ]
+    )
+    _step(client, "and b.txt?")
+
+    assert all("tool_calls" not in m for m in net.posts[0]["payload"]["messages"])
+
+
+# GA ea8f75b: a chat stream's usage is recorded once, when the stream ends,
+# with the last usage it carried. The managed runner's token tracker (GA's
+# `frontends/cost_tracker.py`, wrapping `_record_usage`) counts a request and
+# its input on every call that has usage, and GA's `[Output]` line on each
+# call, so a route that repeats usage on several chunks is no longer counted
+# once per chunk. 0017 is about the Anthropic stream and is not involved.
+def test_a_chat_streams_usage_is_recorded_once_with_the_last_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[Any, str]] = []
+    monkeypatch.setattr(llmcore, "_record_usage", lambda u, mode: calls.append((u, mode)))
+    early = {"prompt_tokens": 10, "completion_tokens": 1}
+    final = {"prompt_tokens": 10, "completion_tokens": 7}
+    lines = [
+        f"data: {json.dumps({'choices': [{'delta': {'content': 'a'}}], 'usage': early})}",
+        f"data: {json.dumps({'choices': [{'delta': {'content': 'b'}}], 'usage': final})}",
+        f"data: {json.dumps({'choices': [{'delta': {}}], 'usage': None})}",
+        "data: [DONE]",
+    ]
+
+    _parse_oai(lines)
+
+    assert calls == [(final, "chat_completions")]

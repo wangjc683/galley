@@ -18,18 +18,173 @@ audited against.
 
 ## Current Baseline
 
-Locked commit: `d66509bf09f6dd356704a257744a1d7ff899f8f9`
+Locked commit: `9c63ffa5e7b089287ffde59c21506eddab5217e2`
 
-- Tree hash: `009430679a2d3587a4b7ffd51fda89df92fa7bbe`
+- Tree hash: `0530adefd91ca7833812f261506fce8baa661d48`
 - Source: `lsdefine/GenericAgent` upstream `main`
-- Date audited: 2026-11-03
-- Shipped in: `v0.7.6` (2026-11-04; upstream `main` at `38085e0`, 4 commits past `d66509b`, not followed: reflect mode in `agentmain.py` and `frontends/p2p_ws_client.py`, neither of which Galley loads); `v0.7.7` (2026-11-06; upstream `main` at `68d996a`, 8 commits past `d66509b`, not followed: those four, the hub frontends' FastAPI lifespan fix and an opt-in Claude `show_thinking` key Galley does not set); `v0.7.8` (2026-11-11; upstream `main` still at `68d996a`); `v0.7.9` (2026-11-17; upstream `main` still at `68d996a`); `v0.7.10` (2026-11-19; upstream `main` at `6d44d31`, 19 commits past `d66509b`, not followed: Conductor rendering, `ui_detect` icon labels, an opt-in shadow-model logging plugin, memory and subagent wording, and a wider no-tool retry in `ga.py` — any reply ending in `>` — that Galley's `<no-reply/>` replies would trip; the next bump needs a patch for it first); `v0.7.11` (2026-11-20; upstream `main` at `7395dfd`, 22 commits past `d66509b`, not followed by JC's ruling: the 19 above plus three of 11-20 — `ui_detect` without template icon names, tighter memory-retention rules in `memory/memory_management_sop.md` with one line added to `ga.py`'s distillation prompt, shadow-model tests removed; the no-tool retry patch is still the next bump's prerequisite); `v0.7.12` (2026-11-23; upstream `main` still at `7395dfd`, not followed, the same batch as at `v0.7.11`)
+- Date audited: 2026-12-07
+- Shipped in: 未发布（目标 v0.7.13）
 - Note: "current baseline" = latest **audited** commit. What a released
   build actually **ships** can lag one release behind — see
   [project status](./project-status.md) for the shipped baseline.
-- Previous baseline: `a9a36b4b219593369de01c3e5973e56ac02e568b`
+- Previous baseline: `d66509bf09f6dd356704a257744a1d7ff899f8f9`
+  (tree `009430679a2d3587a4b7ffd51fda89df92fa7bbe`, audited 2026-11-03,
+  shipped `v0.7.6` … `v0.7.12`)
+- Delta (`d66509b..9c63ffa` = 57 commits, two of them merges): 31 files,
+  +3062 / −235. Engine core: `llmcore.py` +60 / −23, `ga.py` +3 / −2,
+  `agentmain.py` +1 / −1 (reflect mode only). `agent_loop.py`,
+  `legacy_llmcore.py` and root `pyproject.toml` had **zero diff**
+  (`GA_DEPS` untouched). The rest is upstream's desktop and Hub frontends
+  (`frontends/desktop/` chat and sidebar assets plus `remote_hub.py`,
+  `hub_host.py`, `hub.py`, `hub_p2p.py`, `p2p_ws_client.py`,
+  `conductor.html`, two lines of `desktop_bridge.py`, three test files),
+  the opt-in `plugins/shadow_model.py` and `docs/shadow_model.md`, one
+  comment line in each `mykey` template, one image and six `memory/` seed
+  files. Of the files the patch stack edits, upstream changed only
+  `agentmain.py`, `ga.py` and `llmcore.py`; no IM frontend changed.
+- Result: **one managed-runtime break, fixed by the new patch `0037`;
+  three patch bodies follow upstream; "Test model" follows the engine's new
+  OpenAI request.** Upstream `5d17ade` retries a no-tool reply that ends in
+  `>`, and Galley asks the model to end replies in its own tags; `0037`
+  exempts those (below). `0007`, `0030` and `0033` changed body for
+  `c756c46` and `c7defaf` (below); `0001`, `0002`, `0003`, `0008`, `0016`,
+  `0017`, `0021`, `0027`, `0031`, `0032` and `0034` moved hunk headers
+  only. Core's `managed_model_probe.rs` now builds the Codex user agent the
+  way the engine does on this machine and sends the engine's Responses
+  fingerprint headers and `store`; the parity test checks the new rules and
+  was not loosened. Runner code unchanged; tests added for `0037`, Gemini
+  signatures, the tool-call index collision and usage recorded once. The
+  rebuilt payload's diff against the previous one covers 31 files under
+  `code/` and `state-seed/`; 29 equal upstream's `d66509b..9c63ffa` diff
+  line for line (the image byte for byte, the seeds under the build's
+  trailing-space rule), and `ga.py` and `llmcore.py`
+  differ exactly by the `0037` lines and the three changed patch bodies.
+- Standing guard re-run: `grep -rn "hub.connect" managed-ga/code/` adds
+  `frontends/hub_host.py` (upstream `2ae8483`, on-demand Hub peer
+  supervision, reached only from `hub.py`) and its test to the previous
+  hits (`agentmain.py --reflect`, `hub.py` itself, `stapp.py`,
+  `frontends/desktop_bridge.py` `make_agent`). None is on Galley's path.
+- Devlog: [GA upstream upgrade d66509b -> 9c63ffa](./devlog/2026-12-07-ga-upstream-upgrade-d66509b-to-9c63ffa.md)
+
+New in the `d66509b` -> `9c63ffa` range:
+
+- `ga.py` — **a no-tool reply ending in any tag is retried** (upstream
+  `5d17ade`, `do_no_tool`): the condition went from "`DSML` and `｜` in the
+  last 50 characters and ends in `>`" to "`DSML` in the last 50 characters,
+  or ends in `>`", with a prompt asking for "a plain-language explanation
+  rather than a tag"; the third retry ends the run (`_retry_or_exit`).
+  Galley asks for three tags at the end of a final reply, and Core reads
+  them from it: `<no-reply/>` (a wake with nothing to say;
+  `docs/managed-ga-runtime/galley-assistant-manual/wake.md`, Core strips
+  any case and spacing, `core/src/turn_persistence/derive.rs:91`),
+  `<subtask …>…</subtask>` (the main chat handing work off;
+  `SUBTASK_OPEN`, `derive.rs:106`, read by `parse_subtask_tags`,
+  `core/src/subtask.rs:162`) and
+  `<next-suggestion>…</next-suggestion>` (the composer's suggestion that
+  closes every final reply of a workbench session or the main chat,
+  `WORKBENCH_SUGGESTION_PROMPT`, `core/src/managed_prompt.rs:211`, read by
+  `runner/workbench_bridge.py:129`). Unpatched, a silent wake would be retried
+  into a visible explanation, a dispatch rewritten without its tags, and
+  every workbench answer asked twice for prose. `0037`
+  (`managed-ga/code/ga.py:327-332` and `:537`) skips this one retry when
+  the reply ends in one of those tags (`_GALLEY_REPLY_END_TAG`, anchored at
+  the end, `no-reply` in any case and spacing as Core reads it); `DSML`
+  near the end and any other closing tag retry as upstream.
+  `runner/tests/test_managed_ga_no_tool_retry.py` drives the payload's own
+  `do_no_tool`. Real-model eval (gpt-6.2-sol, 26 runs with `0037`, 11
+  without): with it no run was retried (wake 8/8 passed, dispatch
+  criterion 12/12); without it 10 of the 11 were (the eleventh never wrote
+  a final reply), three of four silent wakes became visible text, an
+  `ask_user` or the tool cap, and all five dispatches lost their tags
+  (devlog). The IM channels' prompts carry no such tag.
+  External GA: main chat, subtasks, wakes and the suggestion tag are
+  managed-only (the runtime prompt and `GALLEY_MAIN_CHAT` are set only in
+  `core/src/runner_commands.rs` `managed_runtime_env` /
+  `prepare_managed_spawn_args`), so a user's GA at or after `5d17ade` sees
+  no Galley tag; it retries its own `>` endings as upstream intends.
+- `llmcore.py` — **Codex fingerprint** (upstream `c756c46`):
+  `NativeOAISession.native_ua` became
+  `codex_exec/0.172.0 ({_CODEX_UA_OS}) unknown (codex_exec; 0.172.0)` with
+  `_CODEX_UA_OS = "<platform.system()> <platform.version()>; <arch>"`
+  (`amd64` / `x86_64` in any case → `x86_64`, otherwise the lowercased
+  machine); a Responses request gets `_codex_client_metadata`: a seven-key
+  `client_metadata` (window, installation, session, thread, turn ids and a
+  JSON `x-codex-turn-metadata`) and five headers (`x-codex-beta-features`,
+  `x-codex-window-id`, `session-id`, `thread-id`, `x-client-request-id`,
+  the turn id new on every request); every Responses body sends
+  `"store": False`; `service_tier` accepts `fast` / `ultrafast`. Toward
+  `api.openai.com` every one of those headers and metadata keys says Codex
+  (they are the Codex CLI's), so `0033` now returns `{}` from
+  `_codex_client_metadata` there (`_galley_no_codex_identity`,
+  `managed-ga/code/llmcore.py:794-805`) besides dropping `originator` and
+  the user agent as before; `store` and `prompt_cache_key` are plain
+  Responses fields and stay. The ChatGPT sign-in (`0007`) keeps the request
+  it was verified with: `_codex_client_metadata` returns its two ids before
+  the new fingerprint (`:803`), `session_id` stays as before, and its own
+  `store` line went away now that upstream sets it. "Test model" follows
+  (coupling point 25).
+- `llmcore.py` — **Gemini thought signatures** (upstream `509f518`): on
+  Chat Completions with a model named `gemini`, a tool call's
+  `extra_content.google.thought_signature` is kept on the history's
+  `tool_use` block as `_gemini_signature` and sent back with that call
+  (`_msgs_claude2oai`); `NativeClaudeSession.raw_ask` drops the key on its
+  copy. In Galley the block stays in `backend.history` as GA keeps it: the
+  attach-mode image wrapper only adds blocks to the user message, a model
+  switch hands the same list on (`next_llm`), the IM channels' restart
+  restore reads the engine log back with the key (`continue_cmd`'s
+  `parse_native_log`), and a history Core loads after a runner restart is
+  text only, so no tool call is left that would need one.
+  `runner/tests/test_managed_ga_llmcore.py` checks the second request's
+  body after a first step, through the image wrapper and a model switch,
+  and the text-only load. Not checked against a real Gemini endpoint.
+- `llmcore.py` — **tool calls sharing an index** (upstream `c7defaf`,
+  `_parse_openai_sse`): `tc_buf` keeps a list per index and starts a new
+  call on a new id or name. `0030`'s whitespace cut now acts on the
+  current call (`cur`), so a runaway in a later call on the same index is
+  still cut. Tests cover both streams.
+- `llmcore.py` — **chat usage recorded once** (upstream `ea8f75b`): a
+  Chat Completions stream calls `_record_usage` once at its end with the
+  last usage it carried, instead of once per chunk with usage. The managed
+  runner's tracker (`frontends/cost_tracker.py`, wrapping `_record_usage`)
+  counts a request and input tokens per call, and output from GA's
+  `[Output]` line per call, so a route that repeats usage on several chunks
+  is no longer counted more than once; a route that sends it once (the
+  usual `include_usage` chunk) counts the same. `0017` is about the
+  Anthropic stream and is not involved.
+- `llmcore.py` — `NativeClaudeSession` takes an opt-in `show_thinking`
+  key (upstream `121a089`), which drops `redact-thinking-2026-02-12` from
+  the beta list. Galley never sets it (only a free-form advanced override
+  could); "Test model" sends the default list.
+- `ga.py` — the memory-distill prompt adds "只允许记忆未来会复用的信息，需要高度概括，
+  禁止无脑追加。" (upstream `7395dfd`). No patch touches the prompt; `0001`'s
+  L0 path line below it still applies (`managed-ga/code/ga.py:575`).
+- `agentmain.py` — reflect mode applies a script's `LLM` once when it
+  loads, not on every trigger (upstream `1ef712b`). Galley never runs
+  `agentmain.py` as a script (the runner imports it).
+- `plugins/shadow_model.py` — an opt-in plugin that mirrors each request to
+  another configured model (upstream `2c275ff`, `895a46f`).
+  `agentmain`'s `discover_and_load()` imports it in every Galley process,
+  as it does `project_mode`; with `MODEL = ''`, as shipped, its
+  `llm_before` hook returns at once. Galley does not set it.
+- `memory/` — six seed files changed (L0's `memory_management_sop.md`
+  rewritten around a future-reuse test, `memory_cleanup_sop.md`,
+  `subagent.md`, `vision_sop.md`, `goal_hive_sop.md`, `ui_detect.py`).
+  Missing-only seeding gives them to new installs and to a main-chat
+  reset, not to existing managed state. Nothing Galley ships quotes the L0
+  sections that changed; the main chat prompt names `subagent.md` only to
+  prefer Galley's subtasks over it.
+- `frontends/desktop_bridge.py` — two lines in `create_app` install the
+  remote Hub (`frontends/desktop/remote_hub.py`). Item 12's reference
+  `_patch_chat_for_images` (line 1108) and `run()`'s handling of
+  `task["images"]` are unchanged, so `0008` and the attach-mode wrapper
+  stay.
+
+Carried forward from the `a9a36b4` -> `d66509b` range (2026-11-03):
+
+- Previous-previous baseline: `a9a36b4b219593369de01c3e5973e56ac02e568b`
   (tree `f039f97493294d9bc74f832e5de60b9042230226`, audited 2026-10-26,
   shipped `v0.7.1` … `v0.7.5`)
+- `d66509b` shipped in `v0.7.6` (2026-11-04; upstream `main` at `38085e0`, 4 commits past `d66509b`, not followed: reflect mode in `agentmain.py` and `frontends/p2p_ws_client.py`, neither of which Galley loads); `v0.7.7` (2026-11-06; upstream `main` at `68d996a`, 8 commits past `d66509b`, not followed: those four, the hub frontends' FastAPI lifespan fix and an opt-in Claude `show_thinking` key Galley does not set); `v0.7.8` (2026-11-11; upstream `main` still at `68d996a`); `v0.7.9` (2026-11-17; upstream `main` still at `68d996a`); `v0.7.10` (2026-11-19; upstream `main` at `6d44d31`, 19 commits past `d66509b`, not followed: Conductor rendering, `ui_detect` icon labels, an opt-in shadow-model logging plugin, memory and subagent wording, and a wider no-tool retry in `ga.py` — any reply ending in `>` — that Galley's `<no-reply/>` replies would trip; the next bump needs a patch for it first); `v0.7.11` (2026-11-20; upstream `main` at `7395dfd`, 22 commits past `d66509b`, not followed by JC's ruling: the 19 above plus three of 11-20 — `ui_detect` without template icon names, tighter memory-retention rules in `memory/memory_management_sop.md` with one line added to `ga.py`'s distillation prompt, shadow-model tests removed; the no-tool retry patch is still the next bump's prerequisite); `v0.7.12` (2026-11-23; upstream `main` still at `7395dfd`, not followed, the same batch as at `v0.7.11`)
 - Delta (`a9a36b4..d66509b` = 29 commits, one of them a merge): 27 files,
   +786 / −307. Engine core: `llmcore.py` +13 / −140 plus the new
   `legacy_llmcore.py` (+145), `ga.py` +4 / −2, `agent_loop.py` +1.
@@ -1580,11 +1735,25 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     engine's format. Toward the official host both sides send Galley's own
     user agent (the engine's `_chatgpt_plan_user_agent()` from `0007`,
     Core's `chatgpt_siwc::galley_user_agent()`). OpenAI protocol:
-    `NativeOAISession.native_ua` and `_openai_stream`'s `originator`, except
-    toward `api.openai.com` for a provider other than the ChatGPT one
-    (`0033`): there both sides send Galley's own user agent and no
-    `originator`, and the engine's Responses body drops `client_metadata`
-    (the probe's never had it). The host test is the Anthropic rule's, shared
+    `NativeOAISession.native_ua` and `_openai_stream`'s `originator`. Since
+    `9c63ffa` (upstream `c756c46`) `native_ua` is a template filled per
+    machine, `codex_exec/0.172.0 ({_CODEX_UA_OS}) …`; Core keeps the template
+    (`ENGINE_OPENAI_USER_AGENT`, `{os}` in place of the f-string field) and
+    fills it the way the bundled Python 3.11 does (`engine_codex_ua_os`:
+    `uname`'s sysname, version and machine on macOS and Linux; on Windows
+    `RtlGetVersion`'s `major.minor.build`, which is what `ver` gives
+    `platform.version()`, and `PROCESSOR_ARCHITEW6432` /
+    `PROCESSOR_ARCHITECTURE` for the machine; the architecture normalized as
+    upstream: `amd64` / `x86_64` in any case → `x86_64`, else lowercased).
+    A Responses request also carries the five headers
+    `_codex_client_metadata` adds (`x-codex-beta-features` fixed;
+    `session-id` and `thread-id` the cache key, `x-codex-window-id` the key
+    with `:0`, `x-client-request-id` a fresh UUID; Core draws a fresh key
+    per probe, `apply_codex_responses_headers`) and `"store": false`
+    (`ENGINE_RESPONSES_STORE`). Toward `api.openai.com` for a provider other
+    than the ChatGPT one (`0033`) both sides send Galley's own user agent and
+    none of `originator`, the five headers or `client_metadata` (the probe's
+    never had it). The host test is the Anthropic rule's, shared
     in Core (`is_official_host`); the ChatGPT provider (the engine's
     `codex_backend`, Core's `chatgpt_siwc`) is left out by name. The
     engine sends each class's `native_ua` because Galley never sets
@@ -1595,7 +1764,14 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     (without importing it) and compares them item by item. Re-check on
     upgrade: run that test. When it fails, its message names the Rust
     constant to update, and updating it is the whole fix; a header upstream
-    adds fails it too, and is then mirrored in `apply_probe_headers`. The
+    adds fails it too, and is then mirrored in `apply_probe_headers` (a
+    Responses fingerprint header in `apply_codex_responses_headers`). Since
+    `9c63ffa` it also compares `_CODEX_UA_OS`'s expression with the formula
+    Core implements, the headers `_codex_client_metadata` writes (by value
+    kind: literal, cache key, key with `:0`, fresh UUID), its two early
+    returns (the ChatGPT sign-in, `0033`'s host test) and the Responses
+    `store`; the Rust tests check that the user agent's OS part is what
+    `uname` (or `RtlGetVersion`) says on the machine running them. The
     OpenAI protocol's API follows the engine too: when a model's effective
     `api_mode` is `responses` (the engine's `_openai_stream` then posts to
     `auto_make_url(api_base, "responses")`), "Test model" posts a minimal
@@ -1610,7 +1786,10 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     the rest of the request body (system prompt, thinking and effort,
     `cache_control`, passthrough's Claude Code system prompt; a Responses
     body leaves out `reasoning`, `instructions`, `prompt_cache_key`,
-    `client_metadata` and `include`); the URL rule (item 18) and the choice
+    `client_metadata` and `include`; `client_metadata` only repeats the
+    header ids plus a turn-metadata JSON, and was left out before
+    `9c63ffa` too); `show_thinking`'s shorter beta list (Galley never sets
+    the key); the URL rule (item 18) and the choice
     of auth header; a `user_agent` in a model's config (Settings cannot set
     one). The ChatGPT provider has its own probe (`core/src/chatgpt_siwc/`).
 26. What the engine sends back of a conversation toward the official
@@ -1670,6 +1849,21 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     now names the bound folder itself (then `0036` can go; see its removal
     condition in the patch ledger).
     `runner/tests/test_managed_ga_project_mode.py` pins both texts in full.
+28. How a reply with no tool call ends (2026-12-07, GA baseline
+    `9c63ffa`; managed runtime; managed patch `0037`). Upstream `5d17ade`
+    makes `GenericAgentHandler.do_no_tool` retry a final reply whose last 50
+    characters contain `DSML` or that ends in `>`, and Galley asks the model
+    to end a final reply in its own tags, which Core then reads:
+    `<no-reply/>` (`core/src/turn_persistence/derive.rs`), a `<subtask>`
+    block (`core/src/subtask.rs`) and a `<next-suggestion>` block
+    (`WORKBENCH_SUGGESTION_PROMPT`, `core/src/managed_prompt.rs`). `0037` exempts a reply ending in one of
+    them from that one retry (`_GALLEY_REPLY_END_TAG` in `ga.py`). Re-check
+    on upgrade: (a) the retry's condition and where it sits in `do_no_tool`
+    (redo `0037`'s check line on the new text); (b) any tag Galley newly
+    asks a reply to end with joins the pattern; (c) whether upstream exempts such tags itself or drops the
+    retry (then `0037` can go; see its removal condition in the patch
+    ledger). `runner/tests/test_managed_ga_no_tool_retry.py` drives the
+    payload's `do_no_tool` with each tag, other endings and `DSML`.
 
 Galley may read GenericAgent public APIs and stable in-memory objects. Galley
 must not write GenericAgent source, memory, venv, PATH, or runtime state.
@@ -1754,6 +1948,11 @@ start the audit there instead of grepping the bridge:
   transport calls listed in its module docstring, and `_check_sent`
   (iLink's `ret` / `errcode`). The completion reporter's `WechatChannel`
   (`runner/im_reporter.py`) renders through its `answer_text`.
+
+- **`core/src/turn_persistence/derive.rs`, `core/src/subtask.rs`,
+  `core/src/managed_prompt.rs`** — item 28: the tags Core reads from a
+  final reply and the prompts that ask for them at its end; a new one
+  joins `0037`'s pattern.
 
 GA *public* API usage (items 8, plus `next_llm` / `verbose` / `inc_out`
 / `put_task`) is deliberately not wrapped — verify against upstream

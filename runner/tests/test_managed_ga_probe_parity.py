@@ -12,11 +12,15 @@ compares them item by item.
 
 When a baseline upgrade changes one of the engine's values, this test goes
 red and names the Rust constant to update; nothing else needs to change.
+Since GA ``c756c46`` the engine's Codex user agent is built from the machine
+it runs on (``_CODEX_UA_OS``): the Rust side holds the template and computes
+the same value, and this test holds both the template and the formula.
 Not compared, by design (the probe does not mirror them): OpenAI's
 ``Accept: text/event-stream`` (the engine streams, the probe does not), the
 rest of the request body (system prompt, thinking and effort,
-``cache_control``), the OpenAI ``responses`` endpoint, and the auth header
-choice. The URL rule has its own test, ``test_managed_ga_url.py``.
+``cache_control``, a Responses request's ``client_metadata``; a Responses
+request's ``store`` is compared), the OpenAI ``responses`` endpoint, and the
+auth header choice. The URL rule has its own test, ``test_managed_ga_url.py``.
 """
 
 from __future__ import annotations
@@ -50,6 +54,12 @@ def _rust_str(name: str) -> str:
     match = re.search(rf'const {name}: &str =\s*"([^"]*)";', _RUST)
     assert match, f"const {name}: &str not found in {_PROBE}"
     return match.group(1)
+
+
+def _rust_bool(name: str) -> bool:
+    match = re.search(rf"const {name}: bool = (true|false);", _RUST)
+    assert match, f"const {name}: bool not found in {_PROBE}"
+    return match.group(1) == "true"
 
 
 def _rust_usize(name: str) -> int:
@@ -227,9 +237,160 @@ def test_anthropic_user_agent_matches_the_engine() -> None:
     assert _rust_str("ENGINE_CLAUDE_USER_AGENT") == engine, _fix("ENGINE_CLAUDE_USER_AGENT")
 
 
+# GA c756c46: `_CODEX_UA_OS`, the machine the engine runs on, as Core's
+# `engine_codex_ua_os` computes it (`platform_uname`, `codex_ua_arch`). If the
+# engine's formula changes, the Rust functions change with it.
+_CODEX_UA_OS_FORMULA = (
+    'f"{platform.system()} {platform.version()}; '
+    "{('x86_64' if platform.machine().lower() in ('amd64', 'x86_64') "
+    'else platform.machine().lower())}"'
+)
+
+
+def _module_assigned(name: str) -> ast.expr:
+    found = [
+        node.value
+        for node in _ENGINE.body
+        if isinstance(node, ast.Assign) and [ast.unparse(t) for t in node.targets] == [name]
+    ]
+    assert len(found) == 1, f"one module-level `{name} = ...` expected in {_LLMCORE}"
+    return found[0]
+
+
 def test_openai_user_agent_matches_the_engine() -> None:
-    engine = _class_str("NativeOAISession", "native_ua")
-    assert _rust_str("ENGINE_OPENAI_USER_AGENT") == engine, _fix("ENGINE_OPENAI_USER_AGENT")
+    # `native_ua` is an f-string around `_CODEX_UA_OS`; the Rust template has
+    # `{os}` (ENGINE_OPENAI_USER_AGENT_OS) where the engine has that.
+    native = [
+        node.value
+        for node in _class("NativeOAISession").body
+        if isinstance(node, ast.Assign) and [ast.unparse(t) for t in node.targets] == ["native_ua"]
+    ]
+    assert len(native) == 1 and isinstance(native[0], ast.JoinedStr), (
+        "NativeOAISession.native_ua is no longer one f-string: " + _fix("ENGINE_OPENAI_USER_AGENT")
+    )
+    template = ""
+    for part in native[0].values:
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            template += part.value
+        else:
+            assert (
+                isinstance(part, ast.FormattedValue) and ast.unparse(part.value) == "_CODEX_UA_OS"
+            ), f"native_ua puts {ast.unparse(part)} in the user agent: " + _fix(
+                "ENGINE_OPENAI_USER_AGENT and engine_openai_user_agent"
+            )
+            template += _rust_str("ENGINE_OPENAI_USER_AGENT_OS")
+    assert _rust_str("ENGINE_OPENAI_USER_AGENT") == template, _fix("ENGINE_OPENAI_USER_AGENT")
+
+
+def test_the_codex_user_agent_os_is_computed_as_core_computes_it() -> None:
+    assert ast.unparse(_module_assigned("_CODEX_UA_OS")) == _CODEX_UA_OS_FORMULA, (
+        "llmcore's _CODEX_UA_OS changed: "
+        + _fix("engine_codex_ua_os, platform_uname and codex_ua_arch")
+    )
+    # Core mirrors the platform module's answers (uname; on Windows ver and
+    # PROCESSOR_ARCHITECTURE); `platform` must be the standard one.
+    assert "platform" in {
+        alias.name for node in _ENGINE.body if isinstance(node, ast.Import) for alias in node.names
+    }
+
+
+def _codex_client_metadata() -> ast.FunctionDef:
+    return _function("_codex_client_metadata")
+
+
+def test_codex_fingerprint_headers_match_the_engine() -> None:
+    # GA c756c46: `_codex_client_metadata` adds Codex CLI's fingerprint
+    # headers to a Responses request that says it is Codex. Core mirrors each
+    # by the kind of value it carries.
+    func = _codex_client_metadata()
+    names: dict[str, str] = {}
+    for node in ast.walk(func):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Tuple)
+            and isinstance(node.value, ast.Tuple)
+        ):
+            for target, value in zip(node.targets[0].elts, node.value.elts, strict=True):
+                names[ast.unparse(target)] = ast.unparse(value)
+    updates = [
+        node.args[0]
+        for node in ast.walk(func)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "headers.update"
+    ]
+    assert len(updates) == 1 and isinstance(updates[0], ast.Dict), (
+        "_codex_client_metadata: one headers.update({...}) expected"
+    )
+    fixed: dict[str, str] = {}
+    by_kind: dict[str, list[str]] = {}
+    for key, value in zip(updates[0].keys, updates[0].values, strict=True):
+        assert isinstance(key, ast.Constant) and isinstance(key.value, str)
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            fixed[key.value] = value.value
+            continue
+        source = names.get(ast.unparse(value), ast.unparse(value))
+        by_kind.setdefault(source, []).append(key.value)
+    assert fixed == dict(_rust_pairs("ENGINE_CODEX_HEADERS")), _fix("ENGINE_CODEX_HEADERS")
+    assert by_kind == {
+        "_RESP_CACHE_KEY": _rust_str_array("ENGINE_CODEX_SESSION_HEADERS"),
+        "f'{_RESP_CACHE_KEY}:0'": [_rust_str("ENGINE_CODEX_WINDOW_HEADER")],
+        "str(uuid.uuid4())": [_rust_str("ENGINE_CODEX_REQUEST_ID_HEADER")],
+    }, (
+        f"_codex_client_metadata's headers changed ({by_kind}): "
+        + _fix(
+            "ENGINE_CODEX_SESSION_HEADERS, ENGINE_CODEX_WINDOW_HEADER, "
+            "ENGINE_CODEX_REQUEST_ID_HEADER"
+        )
+        + " (or mirror the new header in apply_codex_responses_headers)"
+    )
+    # One cache key per engine process, as a probe makes one per probe.
+    assert ast.unparse(_module_assigned("_RESP_CACHE_KEY")) == "str(uuid.uuid4())"
+
+
+def test_codex_fingerprint_is_sent_where_core_sends_it() -> None:
+    # Only on a Responses request (the payload that calls it), never on the
+    # ChatGPT sign-in path (0007) and never toward the official API (0033):
+    # both return before the headers, as `apply_codex_responses_headers`
+    # adds none toward the official API (the sign-in provider never reaches
+    # the probe).
+    func = _codex_client_metadata()
+    update_at = next(i for i, node in enumerate(func.body) if "headers.update" in ast.unparse(node))
+    early = [
+        ast.unparse(node.test)
+        for node in func.body[:update_at]
+        if isinstance(node, ast.If) and isinstance(node.body[0], ast.Return)
+    ]
+    assert early == ["getattr(sess, 'codex_backend', False)", "_galley_no_codex_identity(sess)"], (
+        early
+    )
+    calls = [
+        ast.unparse(node)
+        for node in ast.walk(_function("_openai_stream"))
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "_codex_client_metadata"
+    ]
+    assert calls == ["_codex_client_metadata(sess, model, headers)"], calls
+
+
+def test_responses_store_matches_the_engine() -> None:
+    payloads = [
+        node.value
+        for node in ast.walk(_function("_openai_stream"))
+        if isinstance(node, ast.Assign)
+        and [ast.unparse(t) for t in node.targets] == ["payload"]
+        and isinstance(node.value, ast.Dict)
+        and "input" in {k.value for k in node.value.keys if isinstance(k, ast.Constant)}
+    ]
+    assert len(payloads) == 1, "_openai_stream: one Responses payload = {...} expected"
+    fields = {
+        k.value: v
+        for k, v in zip(payloads[0].keys, payloads[0].values, strict=True)
+        if isinstance(k, ast.Constant)
+    }
+    assert "store" in fields and isinstance(fields["store"], ast.Constant), _fix(
+        "ENGINE_RESPONSES_STORE"
+    )
+    assert _rust_bool("ENGINE_RESPONSES_STORE") is fields["store"].value, _fix(
+        "ENGINE_RESPONSES_STORE"
+    )
 
 
 def test_without_claude_code_identity_both_send_galleys_own_user_agent() -> None:
@@ -362,7 +523,13 @@ def test_openai_originator_matches_the_engine() -> None:
     [
         "ENGINE_CLAUDE_USER_AGENT",
         "ENGINE_OPENAI_USER_AGENT",
+        "ENGINE_OPENAI_USER_AGENT_OS",
         "ENGINE_OPENAI_ORIGINATOR",
+        "ENGINE_CODEX_HEADERS",
+        "ENGINE_CODEX_SESSION_HEADERS",
+        "ENGINE_CODEX_WINDOW_HEADER",
+        "ENGINE_CODEX_REQUEST_ID_HEADER",
+        "ENGINE_RESPONSES_STORE",
         "ENGINE_CONTEXT_1M_MARKER",
         "ENGINE_CONTEXT_1M_BETA",
         "ENGINE_CLAUDE_CODE_SESSION_HEADER",

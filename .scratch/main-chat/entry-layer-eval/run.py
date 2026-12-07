@@ -318,7 +318,7 @@ CRIT_JSON = CRIT_DIR / "results.json"
 CRIT_MD = CRIT_DIR / "results.md"
 CRIT_COMPOSED_DIR = CRIT_DIR / "composed"
 CRIT_VARIANTS = ("old", "new", "v2", "v3", "v4", "v5", "v6", "v7", "v7glm", "v7ds", "v6glm", "v6ds", "v8", "v8glm",
-                 "v8ds", "v9", "v9glm", "v9ds")
+                 "v8ds", "v9", "v9glm", "v9ds", "v9s62")
 CRIT_DUMP_CASES = ("e-invoices", "q-east")
 CRIT_REPEATS = 1
 # Ticket 127 (main chat PRD ruling 174): several errands that do not
@@ -339,7 +339,7 @@ PAR_JSON = PAR_DIR / "results.json"
 PAR_MD = PAR_DIR / "results.md"
 PAR_COMPOSED_DIR = PAR_DIR / "composed"
 PAR_VARIANTS = ("new", "v2", "v3", "v4", "v5", "v6", "v7", "v7glm", "v7ds", "v6glm", "v6ds", "v8", "v8glm", "v8ds",
-                "v9", "v9glm", "v9ds")
+                "v9", "v9glm", "v9ds", "v9s62")
 PAR_DUMP_CASES = ("p-three-errands", "p-errand-and-question")
 PAR_TITLE_MAX = 20
 # Ticket 137 (main chat PRD ruling 186 point 2): the main chat's own tool,
@@ -474,13 +474,13 @@ CRIT_PROMPTS = {"old": CRIT_PROMPT_DIR / "main_chat.old.txt", "new": PAR_PROMPT_
                 "v6ds": CRIT_PROMPT_DIR / "main_chat.v6.txt", "v8": CRIT_PROMPT_DIR / "main_chat.v8.txt",
                 "v8glm": CRIT_PROMPT_DIR / "main_chat.v8.txt", "v8ds": CRIT_PROMPT_DIR / "main_chat.v8.txt",
                 "v9": CRIT_PROMPT_DIR / "main_chat.v9.txt", "v9glm": CRIT_PROMPT_DIR / "main_chat.v9.txt",
-                "v9ds": CRIT_PROMPT_DIR / "main_chat.v9.txt"}
+                "v9ds": CRIT_PROMPT_DIR / "main_chat.v9.txt", "v9s62": CRIT_PROMPT_DIR / "main_chat.v9.txt"}
 PAR_PROMPTS = {"new": PAR_PROMPT_DIR / "main_chat.new.txt", "v2": CRIT_PROMPTS["v2"], "v3": CRIT_PROMPTS["v3"],
                "v4": CRIT_PROMPTS["v4"], "v5": CRIT_PROMPTS["v5"], "v6": CRIT_PROMPTS["v6"],
                "v7": CRIT_PROMPTS["v7"], "v7glm": CRIT_PROMPTS["v7glm"], "v7ds": CRIT_PROMPTS["v7ds"],
                "v6glm": CRIT_PROMPTS["v6glm"], "v6ds": CRIT_PROMPTS["v6ds"], "v8": CRIT_PROMPTS["v8"],
                "v8glm": CRIT_PROMPTS["v8glm"], "v8ds": CRIT_PROMPTS["v8ds"], "v9": CRIT_PROMPTS["v9"],
-               "v9glm": CRIT_PROMPTS["v9glm"], "v9ds": CRIT_PROMPTS["v9ds"]}
+               "v9glm": CRIT_PROMPTS["v9glm"], "v9ds": CRIT_PROMPTS["v9ds"], "v9s62": CRIT_PROMPTS["v9s62"]}
 # Ticket 145 (main chat PRD ruling 194): `v7` gives the model its standing
 # (in the main chat the static rules open with the user's personal
 # assistant, a team behind it, GA's role above being how its engine works
@@ -507,7 +507,10 @@ V7_MODELS = {"v7": ("mm_1792576875658", "gpt-6.1-sol"), "v7glm": ("mm_1787796272
              "v8": ("mm_1792576875658", "gpt-6.1-sol"), "v8glm": ("mm_1787796272610", "glm-5.3-flash"),
              "v8ds": ("mm_1789025687188", "deepseek-flash"),
              "v9": ("mm_1792576875658", "gpt-6.1-sol"), "v9glm": ("mm_1787796272610", "glm-5.3-flash"),
-             "v9ds": ("mm_1789025687188", "deepseek-flash")}
+             "v9ds": ("mm_1789025687188", "deepseek-flash"),
+             # GA baseline 9c63ffa (ticket gab-9c63ffa 01): v9 on gpt-6.2-sol, the
+             # eval model since 2026-11-23.
+             "v9s62": ("mm_1794967126517", "gpt-6.2-sol")}
 # What each of them is beside its model: v7 (main_chat.v7-r1.txt, the
 # ticket's first wording, every suite); v7's second wording (main_chat.v7.txt,
 # the one round the ticket allows, rerun on the cases that did not pass);
@@ -519,7 +522,7 @@ V7_MODELS = {"v7": ("mm_1792576875658", "gpt-6.1-sol"), "v7glm": ("mm_1787796272
 # them, the user's word on here or handed off, the plan line gone.
 V7_LABELS = {"v7": "v7", "v7glm": "v7", "v7ds": "v7", "v7r2": "v7 第二轮措辞", "v7glmr2": "v7 第二轮措辞",
              "v7dsr2": "v7 第二轮措辞", "v6glm": "v6", "v6ds": "v6", "v8": "v8", "v8glm": "v8", "v8ds": "v8",
-             "v9": "v9", "v9glm": "v9", "v9ds": "v9"}
+             "v9": "v9", "v9glm": "v9", "v9ds": "v9", "v9s62": "v9"}
 
 
 def v7_col(variant: str) -> str:
@@ -16404,9 +16407,10 @@ def main() -> int:
                          "call ends the run, dispatch-results-firststop.*)")
     ap.add_argument("--cases", help="comma-separated case ids (default: all); results are merged")
     ap.add_argument("--control", metavar="TICKET",
-                    help="schedule / todo / chat / wake: keep these runs in meta.ticket<TICKET>_control (a same-day "
-                         "control under the prompt before that ticket), not in the results (ticket 64; wake since "
-                         "ticket 73)")
+                    help="schedule / todo / chat / wake / dispatch-criterion: keep these runs in "
+                         "meta.ticket<TICKET>_control (a same-day control under the prompt before that ticket), not "
+                         "in the results (ticket 64; wake since ticket 73; dispatch-criterion and its suites since "
+                         "GA baseline 9c63ffa)")
     ap.add_argument("--prompt",
                     help="todo / schedule: comma list of CRIT_PROMPTS keys (v4,v5); runs the cases under those main "
                          "chat prompts into write-steps/ (ticket 139: steps to the first write)")
@@ -16593,10 +16597,15 @@ def main() -> int:
         # Ticket 64: a same-day control (the prompt before the ticket, run
         # in the same hour as the rerun), kept beside the results; merged
         # by run, the composed requests left as they are.
-        if not (sched or wake) or not results_json.is_file():
-            fail("--control is for the schedule, todo, chat and (ticket 73) wake suites, after a first run")
+        if not (sched or wake or crit) or not results_json.is_file():
+            fail("--control is for the schedule, todo, chat, (ticket 73) wake and (GA baseline 9c63ffa) "
+                 "dispatch-criterion suites, after a first run")
+        name = describe_mykeys(mykeys)["name"]
         for r in results:
             r.pop("request", None)
+            # GA baseline 9c63ffa: the model a control ran on, when the
+            # file's meta names another.
+            r.setdefault("model_tag", name)
         previous = json.loads(results_json.read_text(encoding="utf-8"))
         key = control_key
         fresh = {(r["id"], r["variant"]) for r in results}

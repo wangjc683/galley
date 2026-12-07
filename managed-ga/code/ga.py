@@ -324,6 +324,13 @@ def consume_file(dr, file):
         os.remove(os.path.join(dr, file))
         return content
 
+# Galley (0037): a final reply may end in a tag of Galley's own, which Core reads from it and the prompts ask for:
+# <no-reply/> (a wake with nothing to say; Core takes any no-reply tag, any case), <subtask ...>...</subtask> (the main
+# chat handing work off), <next-suggestion>...</next-suggestion> (the composer's suggestion, closing every final reply in
+# a Galley session). Upstream 5d17ade retries a no-tool reply ending in '>' and asks for prose instead of the tag; not
+# for these. A reply with DSML near its end, or ending in any other tag, retries as upstream.
+_GALLEY_REPLY_END_TAG = re.compile(r'(?:(?i:<\s*/?\s*no-reply\s*/?\s*>)|<subtask(?:\s[^>]*)?>[\s\S]*?</subtask>|<next-suggestion>[\s\S]*?</next-suggestion>)\s*\Z')
+
 class GenericAgentHandler(BaseHandler):
     '''Generic Agent 工具库，包含多种工具的实现。工具函数自动加上了 do_ 前缀。实际工具名没有前缀。'''
     def __init__(self, parent, last_history=None, cwd='./temp'):
@@ -527,8 +534,8 @@ class GenericAgentHandler(BaseHandler):
         if '[!!! 流异常中断' in content[-100:] or '!!!Error:' in content[50:][-100:] or (content.endswith('</summary>') and len(content) < 100):
             return self._retry_or_exit("[ERROR] Incomplete response. Regenerate and tooluse.")
         tail = content.rstrip()[-50:]
-        if 'DSML' in tail and '｜' in tail and tail.endswith('>'):
-            return self._retry_or_exit("[ERROR] Tool call format invalid; no tool was called. Regenerate using proper tool calls.")
+        if 'DSML' in tail or (tail.endswith('>') and not _GALLEY_REPLY_END_TAG.search(content)):  # Galley (0037)
+            return self._retry_or_exit("[ERROR] No tool was called and the response ended with DSML or an XML-like tag. If action is needed, use proper tool calls; otherwise, finish with a plain-language explanation rather than a tag.")
         if 'max_tokens !!!]' in content[-100:]:
             return self._retry_or_exit("[ERROR] max_tokens limit reached. Use multi small steps to do it.")
 
@@ -562,6 +569,7 @@ class GenericAgentHandler(BaseHandler):
         prompt = get_global_memory() + '''【记忆提纯】任务完成或到达重要检查点后，按L0提取最近一次任务中【事实验证成功且长期有效】的环境事实、用户偏好、重要步骤；已在整理则不重复启动。
 先读后patch，将已验证、长期有用且难以重建的新知识融入旧条目，合并重复、压缩冗述，不堆叠流水账。以更少文字保留更高复用价值；无提纯价值则跳过，索引按需同步，非必要不可增加触发词。
 禁止：临时状态、推理过程、未验证信息、通用常识、易重建细节；不得将模型推测或建议记作用户要求。
+**只允许记忆未来会复用的信息，需要高度概括，禁止无脑追加。**
 记忆整理仅是内部收尾；完成或跳过后，仍须向用户报告原任务结果。'''
         yield "[Info] Start distilling good memory for long-term storage.\n"
         path = state_path('memory', 'memory_management_sop.md')  # Galley: memory/ is in the state root, not beside the code

@@ -3,10 +3,10 @@
   "upstream": {
     "source": "lsdefine/GenericAgent",
     "branch": "main",
-    "commit": "d66509bf09f6dd356704a257744a1d7ff899f8f9",
-    "commitDate": "2026-11-03T17:04:18+08:00",
-    "treeHash": "009430679a2d3587a4b7ffd51fda89df92fa7bbe",
-    "auditedAt": "2026-11-03"
+    "commit": "9c63ffa5e7b089287ffde59c21506eddab5217e2",
+    "commitDate": "2026-12-03T11:51:13+08:00",
+    "treeHash": "0530adefd91ca7833812f261506fce8baa661d48",
+    "auditedAt": "2026-12-07"
   },
   "patchStack": {
     "id": "galley-managed-ga-patches-v1",
@@ -44,7 +44,8 @@
       "0033-managed-official-openai-no-codex-identity.patch",
       "0034-managed-official-anthropic-no-thinking-replay.patch",
       "0035-managed-browser-auto-open.patch",
-      "0036-managed-project-folder-real-path.patch"
+      "0036-managed-project-folder-real-path.patch",
+      "0037-managed-no-tool-retry-galley-tags.patch"
     ]
   },
   "stateSchemaVersion": 1

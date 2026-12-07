@@ -1,7 +1,7 @@
 diff --git a/llmcore.py b/llmcore.py
 --- a/llmcore.py
 +++ b/llmcore.py
-@@ -1061,0 +1062,30 @@ class NativeClaudeSession(BaseSession):
+@@ -1096,0 +1097,30 @@ class NativeClaudeSession(BaseSession):
 +    # Galley (0034): the official API ties each thinking block to the conversation before it (system, tools, every
 +    # earlier message) and returns 400 ("bound to a different conversation") once any of that changed; upstream
 +    # shortens old messages in place (compress_history_tags, trim_messages_history) and /continue reloads blocks from
@@ -32,7 +32,7 @@ diff --git a/llmcore.py b/llmcore.py
 +        for b in blocks:
 +            if isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"): known[b.get("signature") or b.get("data")] = h.hexdigest()
 +            else: h.update(D(b))
-@@ -1073,0 +1104 @@ class NativeClaudeSession(BaseSession):
+@@ -1113,0 +1144 @@ class NativeClaudeSession(BaseSession):
 +        if not cc_identity: messages = self._galley_valid_thinking(messages)
-@@ -1119,0 +1151 @@ class NativeClaudeSession(BaseSession):
+@@ -1160,0 +1192 @@ class NativeClaudeSession(BaseSession):
 +        self._galley_note_thinking(content_blocks)

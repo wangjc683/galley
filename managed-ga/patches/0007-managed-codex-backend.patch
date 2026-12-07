@@ -2,15 +2,15 @@ diff --git a/llmcore.py b/llmcore.py
 --- a/llmcore.py
 +++ b/llmcore.py
 @@ -1 +1 @@
--import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy
-+import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, socket, platform
-@@ -501,0 +502,3 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+-import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, platform
++import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, platform, socket
+@@ -515,0 +516,3 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
 +                    plan_err = _chatgpt_plan_http_error(sess, r)  # Galley: (retryable, message) for a known ChatGPT plan error.code
 +                    if plan_err and not plan_err[0]:  # terminal plan errors never retry (GA retries 429)
 +                        err = f"!!!Error: HTTP {r.status_code}: {plan_err[1]}"; yield err; return [{"type": "text", "text": err}]
-@@ -508,0 +512 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+@@ -522,0 +526 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
 +                    if plan_err: body = plan_err[1]
-@@ -543,0 +548,112 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+@@ -557,0 +562,112 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
 +def _galley_codex_access_token(sess, min_wait=30):
 +    """Core's current access token for this model, over Galley's credential IPC. Waits at least `min_wait` s: Core first refreshes a token near expiry, and its refresh may take its whole 20 s HTTP timeout."""
 +    ipc = getattr(sess, 'galley_credential_ipc', None)
@@ -123,27 +123,27 @@ diff --git a/llmcore.py b/llmcore.py
 +    else: blocks.insert(sum(1 for b in blocks if b.get("type") == "thinking"), {"type": "text", "text": err})
 +    return blocks
 +
-@@ -551,0 +668,2 @@ def _openai_stream(sess, messages):
+@@ -560,0 +677 @@ def _codex_client_metadata(sess, model, headers):
++    if getattr(sess, 'codex_backend', False): return {"x-codex-window-id": wid, "x-codex-installation-id": iid}  # Galley (Sign in with ChatGPT): the request it was verified with, no Codex CLI fingerprint headers or turn metadata
+@@ -579,0 +697,2 @@ def _openai_stream(sess, messages, gemini=False):
 +    if getattr(sess, 'codex_backend', False):  # Galley (Sign in with ChatGPT): Core's access token, Galley's own UA, no originator
 +        headers["Authorization"] = f"Bearer {_galley_codex_access_token(sess)}"; headers.pop('originator', None); headers["User-Agent"] = _chatgpt_plan_user_agent(); headers["session_id"] = _RESP_CACHE_KEY
-@@ -553 +671 @@ def _openai_stream(sess, messages):
+@@ -581 +700 @@ def _openai_stream(sess, messages, gemini=False):
 -        url = auto_make_url(sess.api_base, "responses")
 +        url = f"{sess.api_base.rstrip('/')}/responses" if getattr(sess, 'codex_backend', False) else auto_make_url(sess.api_base, "responses")
-@@ -557,0 +676 @@ def _openai_stream(sess, messages):
-+        if getattr(sess, 'codex_backend', False): payload["store"] = False
-@@ -559 +678 @@ def _openai_stream(sess, messages):
+@@ -586 +705 @@ def _openai_stream(sess, messages, gemini=False):
 -        if sess.max_tokens: payload["max_output_tokens"] = sess.max_tokens
 +        if sess.max_tokens and not getattr(sess, 'codex_backend', False): payload["max_output_tokens"] = sess.max_tokens
-@@ -572,0 +692 @@ def _openai_stream(sess, messages):
+@@ -599,0 +719 @@ def _openai_stream(sess, messages, gemini=False):
 +    if getattr(sess, 'codex_backend', False): parse_fn = lambda r: _chatgpt_plan_parse_sse(r.iter_lines(), api_mode)
-@@ -672,0 +793,4 @@ class BaseSession:
+@@ -701,0 +822,4 @@ class BaseSession:
 +        self.codex_backend = bool(cfg.get('codex_backend'))
 +        self.galley_api_key_ref = cfg.get('galley_api_key_ref') or ''
 +        ipc = cfg.get('galley_credential_ipc')
 +        self.galley_credential_ipc = ipc if isinstance(ipc, dict) else None
-@@ -690 +814 @@ class BaseSession:
+@@ -719 +843 @@ class BaseSession:
 -        self.stream = cfg.get('stream', True)
 +        self.stream = True if self.codex_backend else cfg.get('stream', True)
-@@ -698,0 +823,2 @@ class BaseSession:
+@@ -727,0 +852,2 @@ class BaseSession:
 +        if self.codex_backend and self.reasoning_effort == 'minimal':
 +            self.reasoning_effort = 'medium'

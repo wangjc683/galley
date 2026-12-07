@@ -1667,6 +1667,7 @@ dependencies = [
  "futures-util",
  "galley-relay",
  "galley-remote-protocol",
+ "libc",
  "qrcode",
  "regex",
  "reqwest 0.12.28",

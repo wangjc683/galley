@@ -1,7 +1,7 @@
 diff --git a/llmcore.py b/llmcore.py
 --- a/llmcore.py
 +++ b/llmcore.py
-@@ -208,0 +209,19 @@ class _GalleyThinkTag:
+@@ -211,0 +212,19 @@ class _GalleyThinkTag:
 +# Galley (ticket 118): a whitespace runaway inside a tool call's arguments. On 2026-10-21 a model
 +# wrote a normal opening, then 400k tabs and newlines for 15 minutes: arguments never reach the
 +# display, the read timeout only measures the gap between chunks, and a route may send no output
@@ -21,16 +21,16 @@ diff --git a/llmcore.py b/llmcore.py
 +    if len(buf) < n or buf[-1] not in _GALLEY_ARGS_WS or buf[-n:].strip(_GALLEY_ARGS_WS): return None
 +    return buf[:_GALLEY_ARGS_KEEP].rstrip(_GALLEY_ARGS_WS)
 +
-@@ -259 +278,3 @@ def _parse_claude_sse(resp_lines):
+@@ -262 +281,3 @@ def _parse_claude_sse(resp_lines):
 -            elif delta.get("type") == "input_json_delta": tool_json_buf += delta.get("partial_json", "")
 +            elif delta.get("type") == "input_json_delta":
 +                tool_json_buf += delta.get("partial_json", "")
 +                if (cut := _galley_args_cut(tool_json_buf)) is not None: tool_json_buf = cut; warn = "\n\n" + _GALLEY_ARGS_MARKER; break  # Galley: whitespace runaway
-@@ -358,0 +380,2 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
+@@ -364,0 +386,2 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions", gemini=False):
 +                if idx in fc_buf and (cut := _galley_args_cut(fc_buf[idx]["args"])) is not None:  # Galley: whitespace runaway
 +                    fc_buf[idx]["args"] = cut; m = ("\n\n" if content_text else "") + _GALLEY_ARGS_MARKER; content_text += m; yield m; break
-@@ -404,0 +428 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
+@@ -411,0 +435 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions", gemini=False):
 +        ws_cut = None  # Galley: _galley_args_cut's result once a tool call's arguments run away
-@@ -430,0 +455,2 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
-+                if (ws_cut := _galley_args_cut(tc_buf[idx]["args"])) is not None: tc_buf[idx]["args"] = ws_cut; break
+@@ -443,0 +468,2 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions", gemini=False):
++                if (ws_cut := _galley_args_cut(cur["args"])) is not None: cur["args"] = ws_cut; break
 +            if ws_cut is not None: m = ("\n\n" if content_text else "") + _GALLEY_ARGS_MARKER; content_text += m; yield m; break

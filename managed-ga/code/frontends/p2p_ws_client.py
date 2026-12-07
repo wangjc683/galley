@@ -19,7 +19,7 @@ from collections import deque
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 import websockets
 try:
@@ -103,13 +103,14 @@ def keypair():
     sk = X25519PrivateKey.generate()
     return sk, _pub_raw(sk.public_key())
 
-def session_key(sk, peer_pub: bytes) -> bytes:
+def session_key(sk, peer_pub: bytes, psk: bytes = b"") -> bytes:
     """ECDH + HKDF 派生 32 字节会话密钥。
 
     salt 取两个公钥排序后拼接，双方算出同一个值，且把密钥绑定到本次配对。
+    psk(共享秘密)也并入 salt：不知 psk 的信令方换公钥做中间人也解不开；空 psk 与旧版完全一致。
     """
     mine = _pub_raw(sk.public_key())
-    salt = b"".join(sorted([mine, peer_pub]))
+    salt = b"".join(sorted([mine, peer_pub])) + psk
     shared = sk.exchange(X25519PublicKey.from_public_bytes(peer_pub))
     return HKDF(
         algorithm=hashes.SHA256(), length=32, salt=salt, info=b"p2p-ws/v1"
@@ -329,7 +330,7 @@ class P2PSocket:
     @classmethod
     async def connect(
         cls, signal_url: str, room: str, *, direct_timeout=15, peer_timeout=120,
-        retries=6, stun=True, access_key=DEFAULT_ACCESS_KEY,
+        retries=6, stun=True, access_key=DEFAULT_ACCESS_KEY, psk=b"",
     ):
         """连接同一 UUID 的另一个客户端，直连失败自动回退中继。"""
         self = cls(
@@ -337,6 +338,7 @@ class P2PSocket:
             peer_timeout=peer_timeout, retries=retries, stun=stun,
             access_key=access_key,
         )
+        self._psk = psk
         try:
             await self._connect()
         except BaseException:
@@ -356,7 +358,7 @@ class P2PSocket:
             {"type": "key", "key": base64.b64encode(public).decode()}
         )
         key_msg = await self.signal.expect("key")
-        self._key = session_key(private, base64.b64decode(key_msg["key"]))
+        self._key = session_key(private, base64.b64decode(key_msg["key"]), getattr(self, "_psk", b""))
         self.signal.on_data = self._on_relay_data
         self._relay_ready.set()
         self.mode = "relay"
@@ -1273,6 +1275,7 @@ class Group:
         socket = await P2PSocket.connect(
             self.signal_url, room, access_key=self.access_key,
             direct_timeout=15, peer_timeout=15,
+            psk=hashlib.sha256(f"{self.room}:psk".encode()).digest(),  # 组 UUID 绑进密钥, 防信令中间人
         )
         try:
             await handler(socket, peer)
@@ -1290,12 +1293,14 @@ class HubUnion:
 
     def __init__(self, timeout=22):
         self.hubs, self.rows, self.timeout = {}, {}, timeout  # rows: hub -> (psig, rows)
+        self.lost = {}  # 刚断线的 hub -> 时刻: 宽限期内保留它的会话行, 重连时界面不闪
         self._pending, self._seq = {}, 0
 
     async def use(self, socket, peer):
         hub = peer.split(":", 1)[-1]
         _claim_receiver(socket, self)
         self.hubs[hub] = socket
+        self.lost.pop(hub, None)
         try:
             while True:
                 with suppress(TypeError, ValueError, AttributeError):
@@ -1306,8 +1311,16 @@ class HubUnion:
         finally:
             if self.hubs.get(hub) is socket:
                 del self.hubs[hub]
-                self.rows.pop(hub, None)
+                self.lost[hub] = time.monotonic()
             _release_receiver(socket, self)
+
+    def live(self, grace=20):
+        """在线 hub + 宽限期内断线的 hub; 超期才清掉会话行。"""
+        for hub, at in list(self.lost.items()):
+            if time.monotonic() - at > grace:
+                del self.lost[hub]
+                self.rows.pop(hub, None)
+        return set(self.hubs) | set(self.lost)
 
     async def _one(self, hub, method, target, body=b""):
         self._seq += 1
@@ -1332,14 +1345,17 @@ class HubUnion:
         if parts.path == "/api/peers":
             return await self._peers(dict(parse_qsl(parts.query, keep_blank_values=True)).get("psig"))
         hub = None
-        if len(path) > 3 and path[1] == "api" and "@" in path[2]:
-            path[2], _, hub = path[2].rpartition("@")
+        if len(path) > 3 and path[1] == "api" and "@" in unquote(path[2]):  # webui 的 encodeURIComponent 把 @ 编成 %40
+            name, _, hub = unquote(path[2]).rpartition("@")
+            path[2] = quote(name, safe="")
             target = urlunsplit(("", "", "/".join(path), parts.query, ""))
         elif body:
             with suppress(ValueError, AttributeError):
                 hub = json.loads(body).get("hub")
-        hub = hub if hub in self.hubs else min(self.hubs, default=None)
+        # A qualified session belongs to exactly one machine, even after its disconnect grace expires.
         if hub is None:
+            hub = min(self.hubs, default=None)
+        if hub not in self.hubs:  # 指名的 hub 正在重连: 回 503, 不改投别台
             return 503, b'{"error":"no hub online","code":503}'
         status, data = await self._one(hub, method, target, body)
         if parts.path == "/api/sessions" and status == 200:
@@ -1357,8 +1373,8 @@ class HubUnion:
                 self.rows[hub] = (reply["psig"], [
                     {**row, "name": f"{row['name']}@{hub}", "hub": hub} for row in reply["rows"]])
 
-        hubs = sorted(self.hubs)
-        await asyncio.gather(*map(pull, hubs), return_exceptions=True)  # 某台超时沿用它上次的行
+        hubs = sorted(self.live())
+        await asyncio.gather(*map(pull, sorted(self.hubs)), return_exceptions=True)  # 超时/重连中沿用上次的行
         rows = [row for hub in hubs for row in self.rows.get(hub, ("", []))[1]]
         if psig is None:
             return 200, json.dumps(rows).encode()

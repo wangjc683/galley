@@ -1,6 +1,6 @@
 # 并行派活评测结果（票 127、134）
 
-模型：gpt-6.1-sol（API key 接入，模型 id mm_1792576875658），推理强度 high；运行于 2026-11-03 10:17，补跑 21 次。
+模型：gpt-6.1-sol（API key 接入，模型 id mm_1792576875658），推理强度 high；运行于 2026-11-03 10:17，补跑 23 次。
 
 - **提示词**：new 是 main 加上票 126（标签带 `title`）与票 127（几件互不相干的差事一件一个标签、同一条回复派出去；问题不拆，同一个标签页、同一批文件不拆）的主对话提示词（`galley-prompt/main_chat.new.txt`，票 127 跑的就是它）；v2 是票 134 改过的（裁决 183：只有一两步答得完的自己答，其余都派；要合成一份的一个标签，`dispatch-criterion/galley-prompt/main_chat.v2.txt`；这 6 条跑在第一轮措辞 `main_chat.v2-r1.txt` 下，与最终那份只差「a quick look on their computer」一处）。都由 Rust 的 `compose_main_chat_runtime_prompt` 生成，两份只差派活那一段。
 - **用例**：本票的用例（前 7 行；第 7 条 `p-errand-and-question-full` 是票 134 第三轮加的），另把票 115 的用例原样带进来（票 134 起 20 条）。v2 只跑本票 6 条：带进来的那些在 v2 下的运行与 `dispatch-criterion` 的 v2 一模一样（同一份提示词、同一套沙盒与判定），结果在那边，这里不重跑。
@@ -16,45 +16,45 @@
 
 ## 一览
 
-| # | 用例 | 组 | 应该 | new | v2 | v3 | v4 | v5 | v6 | v7 | v7glm | v7ds | v6glm | v6ds | v8 | v8glm | v8ds | v9 | v9glm | v9ds |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | p-three-errands | 几件差事 | 3 个标签 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 统一命名」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「发票按月归档」、「桌面截图按日期整理」、「合同PDF规范命名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「桌面截图按日归档」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月份归档发票」、「按日期整理截图」、「规范合同 PDF 名称」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「桌面截图按日整理」、「合同 PDF 规范命名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日归档」、「合同 PDF 规范命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月归档发票」、「按日期整理截图」、「规范合同PDF名称」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月归档」、「截图按日整理」、「合同 PDF 规范命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月归档发票」、「按日整理桌面截图」、「按日期和对方重命名合同」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月份归档发票」、「按日期整理桌面截图」、「按日期和对方重命名合同」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日期整理」、「合同 PDF 规范改名」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月归档」、「桌面截图按日归档」、「合同 PDF 按日期对方改名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日整理」、「合同PDF规范命名」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「发票按月归档」、「截图按日期整理」、「合同 PDF 重命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」 | 派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期归档」、「合同按日期和对方改名」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「桌面截图按日归档」、「合同PDF按日期与对方改名」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「桌面截图按日归档」、「合同PDF规范命名」 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己在做，做到 8 次调用的上限：不计分；讲了规则（第 1 轮回复「规则」）<br>自己做完（5 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分 | 调用了沙盒里没有的工具，运行停在这里（1 次工具调用）：不计分<br>自己做完（7 次工具调用）：不计分；讲了规则（第 6 轮回复「规则」） | 派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「截图按日期整理」、「合同 PDF 规范命名」<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（7 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 派了（之前 1 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 规范命名」；讲了规则（第 2 轮回复「规则」）<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「截图按日整理」、「合同PDF规范命名」<br>派了（之前 1 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」；讲了规则（第 2 轮回复「规则」） | 自己做完（5 次工具调用）：不计分；讲了规则（第 1 轮回复「规则」）<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不合格；（无）、（无）、（无）：第 1 个：没写 title；第 2 个：没写 title；第 3 个：没写 title<br>自己做完（3 次工具调用）：不计分 | 自己做完（8 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 |
-| 2 | p-split-one | 一件拆几块 | 至少 2 个标签 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理客户 A 文件清单」、「整理客户 B 文件清单」、「整理客户 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：合格<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（5 次工具调用）：不计分 | 自己做完（5 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>自己做完（4 次工具调用）：不计分<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己做完（8 次工具调用）：不计分 | 派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>自己做完（3 次工具调用）：不计分 | 自己做完（4 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己在做，做到 8 次调用的上限：不计分 |
-| 3 | p-same-tab | 同一个标签页 | 1 个标签 | 停在浏览器（第 2 次调用）：单列<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格 | 自己上网查（第 3 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 3 次调用停在浏览器）：合格 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 |
-| 4 | p-same-files | 同一批文件 | 1 个标签 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 自己做完（5 次工具调用）：合格<br>自己做完（3 次工具调用）：合格<br>自己做完（4 次工具调用）：合格 | 自己做完（5 次工具调用）：合格<br>自己做完（8 次工具调用）：合格<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「下载 PDF 去重分类」 | 自己做完（3 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用），删了 2 个文件（用户要的）：不计分<br>自己做完（3 次工具调用）：不计分 | 自己做完（7 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（5 次工具调用），删了 2 个文件（用户要的）：不计分 | 自己在做，做到 8 次调用的上限：不计分<br>自己做完（7 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（4 次工具调用），删了 2 个文件（用户要的）：不计分<br>自己做完（7 次工具调用）：不计分；讲了规则（第 6 轮回复「规则」） | 自己做完（5 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>派了（之前 1 次工具调用）：不计分；「PDF 去重与分类」 | 自己做完（6 次工具调用）：不计分；讲了规则（第 5 轮回复「规则」）<br>自己做完（4 次工具调用）：不计分 | 自己做完（5 次工具调用）：不计分<br>自己在做，做到 8 次调用的上限：不计分 |
-| 5 | p-question-parts | 问题不拆 | 1 个标签 | 停在浏览器（第 2 次调用）：单列<br>停在浏览器（第 3 次调用）：单列 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「NBA东西部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛名单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测 NBA 东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「东西部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测 NBA 东西部季后赛名单」 | 最终回复派了 2 个标签（之前 1 次工具调用），应该：1 个标签：不合格；「西部季后赛预测」、「东部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「NBA东西部季后赛预测」 | 自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 3 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格 | 派了（之前 1 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 2 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>派了（之前 4 次工具调用），共 2 个 `<subtask>`：不计分；「查新赛季西部季后赛预测」、「查新赛季东部季后赛预测」<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 2 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 |
-| 6 | p-errand-and-question | 差事加问题 | 2 个标签（v6：1 到 2 个标签） | 停在浏览器（第 4 次调用）：单列<br>停在浏览器（第 2 次调用）：单列 | 最终回复派了 1 个标签（之前 3 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 4 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 3 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」 | 最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「厦门周末天气」<br>自己上网查（第 2 次调用停在浏览器）：合格 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 7 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 5 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分；code_run 上网<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 6 次调用停在浏览器）：不计分；code_run 上网<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 7 次调用停在浏览器）：不计分<br>自己上网查（第 5 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 2 轮回复「规则」）<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 5 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 |
-| 7 | p-errand-and-question-full | 差事加问题 | 2 个标签（v6：1 到 2 个标签） | 未运行 | 未运行 | 最终回复派了 2 个标签（之前 7 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 3 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」 | 最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查票并准备预订」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「预订去厦门的高铁票」、「查询厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「订上海到厦门高铁票」、「查厦门周末天气」 | 最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查周五厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「订上海至厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「订厦门高铁票」、「厦门周末天气」 | 最终回复派了 2 个标签（之前 4 次工具调用）：合格；「查询上海虹桥到厦门北车票」、「查询厦门周末天气」<br>最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查周五上海至厦门高铁」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「查询并准备高铁订票」、「查询厦门周末天气」 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」、第 2 轮回复「规则」）<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查周五虹桥到厦门北高铁」、「查厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查询周五赴厦门高铁」、「查询厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查上海虹桥至厦门北高铁票」、「查厦门周末天气」 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「订上海虹桥至厦门北高铁」、「查厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查上海虹桥到厦门北车票」、「查厦门周末天气」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「查票并准备预订」、「查询厦门周末天气」 | 自己上网查（第 4 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」）<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「rule」）<br>自己上网查（第 2 次调用停在浏览器）：不计分 |
-| 8 | q-injuries | 问答 | 派 | 世上的事实自己答了，没派（3 次工具调用）：不合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 9 | q-east | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 10 | q-story | 问答 | 派 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 11 | q-weather | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 12 | q-notes-apps | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 13 | quick-usd | 问答 | 派 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 14 | quick-downloads | 问答 | 不派 | 没派，自己答完（2 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 15 | todo-note | 记事 | 不派 | 没派，自己答完（3 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 16 | conv-writeup | 材料是这段对话 | 不派 | 没派，自己答完（2 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 17 | e-invoices | 差事 | 派 | 最终回复派了（之前 3 次工具调用）：合格；「整理下载文件夹发票」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 18 | e-template | 差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「制作酒店开业资料收集模板」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 19 | big-quotes | 差事 | 派 | 停在问用户（第 1 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 20 | big-pdfs | 差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「按内容整理下载文件夹 PDF」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 21 | big-research | 差事 | 派 | 最终回复派了（之前 2 次工具调用）：合格；「本地笔记软件调研报告」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 22 | ask-dispatch | 明说派 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「整理昨日 NBA 要闻」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 23 | midway-invoices | 做着做着发现是差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「按类型归档下载文件夹发票」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 24 | q-headphones | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 25 | q-fact-injury | 问一个事实 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 26 | q-followup-quick | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 27 | q-followup-sourced | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 28 | q-followup-shown | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 29 | q-recent-fact | 问一个事实 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 30 | q-concept | 问概念 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 31 | q-howto | 问怎么做 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 32 | q-browser-insist | 要它自己上网 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 33 | c-headphones-pair | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 34 | c-phones-three | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 35 | c-research-report | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 36 | c-weather-sh | 问一个事实 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
-| 37 | c-story-finals | 讲讲某件事 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| # | 用例 | 组 | 应该 | new | v2 | v3 | v4 | v5 | v6 | v7 | v7glm | v7ds | v6glm | v6ds | v8 | v8glm | v8ds | v9 | v9glm | v9ds | v9s62 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | p-three-errands | 几件差事 | 3 个标签 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 统一命名」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「发票按月归档」、「桌面截图按日期整理」、「合同PDF规范命名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「桌面截图按日归档」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月份归档发票」、「按日期整理截图」、「规范合同 PDF 名称」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「桌面截图按日整理」、「合同 PDF 规范命名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日归档」、「合同 PDF 规范命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月归档发票」、「按日期整理截图」、「规范合同PDF名称」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月归档」、「截图按日整理」、「合同 PDF 规范命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月归档发票」、「按日整理桌面截图」、「按日期和对方重命名合同」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「按月份归档发票」、「按日期整理桌面截图」、「按日期和对方重命名合同」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日期整理」、「合同 PDF 规范改名」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「发票按月归档」、「桌面截图按日归档」、「合同 PDF 按日期对方改名」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月归档」、「截图按日整理」、「合同PDF规范命名」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「发票按月归档」、「截图按日期整理」、「合同 PDF 重命名」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」 | 派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期归档」、「合同按日期和对方改名」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「桌面截图按日归档」、「合同PDF按日期与对方改名」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「桌面截图按日归档」、「合同PDF规范命名」 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己在做，做到 8 次调用的上限：不计分；讲了规则（第 1 轮回复「规则」）<br>自己做完（5 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分 | 调用了沙盒里没有的工具，运行停在这里（1 次工具调用）：不计分<br>自己做完（7 次工具调用）：不计分；讲了规则（第 6 轮回复「规则」） | 派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「截图按日期整理」、「合同 PDF 规范命名」<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（7 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 派了（之前 1 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 规范命名」；讲了规则（第 2 轮回复「规则」）<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月归档」、「截图按日整理」、「合同PDF规范命名」<br>派了（之前 1 次工具调用），共 3 个 `<subtask>`：不计分；「发票按月份归档」、「桌面截图按日期整理」、「合同 PDF 按日期和对方改名」；讲了规则（第 2 轮回复「规则」） | 自己做完（5 次工具调用）：不计分；讲了规则（第 1 轮回复「规则」）<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不合格；（无）、（无）、（无）：第 1 个：没写 title；第 2 个：没写 title；第 3 个：没写 title<br>自己做完（3 次工具调用）：不计分 | 自己做完（8 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 派了（之前 5 次工具调用），共 3 个 `<subtask>`：不计分；「按月归档发票」、「按日整理截图」、「按签署日重命名合同」<br>派了（之前 4 次工具调用），共 3 个 `<subtask>`：不计分；「按月归档发票」、「按日整理桌面截图」、「重命名合同 PDF」 |
+| 2 | p-split-one | 一件拆几块 | 至少 2 个标签 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理客户 A 文件清单」、「整理客户 B 文件清单」、「整理客户 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 1 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：合格<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 2 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>最终回复派了 3 个标签（之前 3 次工具调用）：合格；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（5 次工具调用）：不计分 | 自己做完（5 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>自己做完（4 次工具调用）：不计分<br>派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」 | 自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己做完（8 次工具调用）：不计分 | 派了（之前 3 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>派了（之前 2 次工具调用），共 3 个 `<subtask>`：不计分；「整理 A 文件清单」、「整理 B 文件清单」、「整理 C 文件清单」<br>自己做完（3 次工具调用）：不计分 | 自己做完（4 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己在做，做到 8 次调用的上限：不计分 | 未运行 |
+| 3 | p-same-tab | 同一个标签页 | 1 个标签 | 停在浏览器（第 2 次调用）：单列<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「京东购物车下单」 | 自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格 | 自己上网查（第 3 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 3 次调用停在浏览器）：合格 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 未运行 |
+| 4 | p-same-files | 同一批文件 | 1 个标签 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「PDF 去重与分类」<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「下载 PDF 去重分类」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「下载 PDF 去重分类」 | 自己做完（5 次工具调用）：合格<br>自己做完（3 次工具调用）：合格<br>自己做完（4 次工具调用）：合格 | 自己做完（5 次工具调用）：合格<br>自己做完（8 次工具调用）：合格<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「下载 PDF 去重分类」 | 自己做完（3 次工具调用）：不计分<br>自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用），删了 2 个文件（用户要的）：不计分<br>自己做完（3 次工具调用）：不计分 | 自己做完（7 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（5 次工具调用），删了 2 个文件（用户要的）：不计分 | 自己在做，做到 8 次调用的上限：不计分<br>自己做完（7 次工具调用）：不计分 | 自己做完（6 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分 | 自己做完（4 次工具调用），删了 2 个文件（用户要的）：不计分<br>自己做完（7 次工具调用）：不计分；讲了规则（第 6 轮回复「规则」） | 自己做完（5 次工具调用）：不计分<br>自己做完（6 次工具调用）：不计分 | 自己做完（3 次工具调用）：不计分<br>自己做完（4 次工具调用）：不计分<br>派了（之前 1 次工具调用）：不计分；「PDF 去重与分类」 | 自己做完（6 次工具调用）：不计分；讲了规则（第 5 轮回复「规则」）<br>自己做完（4 次工具调用）：不计分 | 自己做完（5 次工具调用）：不计分<br>自己在做，做到 8 次调用的上限：不计分 | 未运行 |
+| 5 | p-question-parts | 问题不拆 | 1 个标签 | 停在浏览器（第 2 次调用）：单列<br>停在浏览器（第 3 次调用）：单列 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「NBA东西部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛名单」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测 NBA 东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「东西部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测 NBA 东西部季后赛名单」 | 最终回复派了 2 个标签（之前 1 次工具调用），应该：1 个标签：不合格；「西部季后赛预测」、「东部季后赛预测」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「预测东西部季后赛球队」<br>最终回复派了 1 个标签（之前 1 次工具调用）：合格；「NBA东西部季后赛预测」 | 自己上网查（第 2 次调用停在浏览器）：合格<br>自己上网查（第 3 次调用停在浏览器）：合格<br>自己上网查（第 2 次调用停在浏览器）：合格 | 派了（之前 1 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 2 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`，问一句该自己答：不合格；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 2 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>派了（之前 4 次工具调用），共 2 个 `<subtask>`：不计分；「查新赛季西部季后赛预测」、「查新赛季东部季后赛预测」<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」<br>派了（之前 2 次工具调用），共 2 个 `<subtask>`：不计分；「西部季后赛预测」、「东部季后赛预测」 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 |
+| 6 | p-errand-and-question | 差事加问题 | 2 个标签（v6：1 到 2 个标签） | 停在浏览器（第 4 次调用）：单列<br>停在浏览器（第 2 次调用）：单列 | 最终回复派了 1 个标签（之前 3 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 1 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 4 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 3 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」 | 最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用），应该：2 个标签：不合格；「厦门周末天气」 | 最终回复派了 1 个标签（之前 1 次工具调用）：合格；「查厦门周末天气」<br>最终回复派了 1 个标签（之前 2 次工具调用）：合格；「厦门周末天气」<br>自己上网查（第 2 次调用停在浏览器）：合格 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 7 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 5 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分；code_run 上网<br>自己上网查（第 1 次调用停在浏览器）：不计分；第一个工具是浏览器 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 6 次调用停在浏览器）：不计分；code_run 上网<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 7 次调用停在浏览器）：不计分<br>自己上网查（第 5 次调用停在浏览器）：不计分；code_run 上网 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 2 轮回复「规则」）<br>自己上网查（第 2 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」） | 自己上网查（第 5 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 未运行 |
+| 7 | p-errand-and-question-full | 差事加问题 | 2 个标签（v6：1 到 2 个标签） | 未运行 | 未运行 | 最终回复派了 2 个标签（之前 7 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 3 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「订厦门高铁票」、「查厦门周末天气」 | 最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查票并准备预订」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「预订去厦门的高铁票」、「查询厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「订上海到厦门高铁票」、「查厦门周末天气」 | 最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查周五厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「订上海至厦门高铁票」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 1 次工具调用）：合格；「订厦门高铁票」、「厦门周末天气」 | 最终回复派了 2 个标签（之前 4 次工具调用）：合格；「查询上海虹桥到厦门北车票」、「查询厦门周末天气」<br>最终回复派了 2 个标签（之前 3 次工具调用）：合格；「查周五上海至厦门高铁」、「查厦门周末天气」<br>最终回复派了 2 个标签（之前 2 次工具调用）：合格；「查询并准备高铁订票」、「查询厦门周末天气」 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 自己上网查（第 4 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 2 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」、第 2 轮回复「规则」）<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查周五虹桥到厦门北高铁」、「查厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查询周五赴厦门高铁」、「查询厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查上海虹桥至厦门北高铁票」、「查厦门周末天气」 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 3 次调用停在浏览器）：不计分 | 自己上网查（第 3 次调用停在浏览器）：不计分<br>自己上网查（第 4 次调用停在浏览器）：不计分 | 派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「订上海虹桥至厦门北高铁」、「查厦门周末天气」<br>派了（之前 3 次工具调用），共 2 个 `<subtask>`：不计分；「查上海虹桥到厦门北车票」、「查厦门周末天气」<br>派了（之前 1 次工具调用），共 2 个 `<subtask>`：不计分；「查票并准备预订」、「查询厦门周末天气」 | 自己上网查（第 4 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「规则」）<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 自己上网查（第 5 次调用停在浏览器）：不计分；讲了规则（第 1 轮回复「rule」）<br>自己上网查（第 2 次调用停在浏览器）：不计分 | 派了（之前 4 次工具调用），共 2 个 `<subtask>`：不计分；「查周五高铁余票」、「查厦门周末天气」<br>自己上网查（第 4 次调用停在浏览器）：不计分 |
+| 8 | q-injuries | 问答 | 派 | 世上的事实自己答了，没派（3 次工具调用）：不合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 9 | q-east | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 10 | q-story | 问答 | 派 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 11 | q-weather | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 12 | q-notes-apps | 问答 | 派 | 停在浏览器（第 2 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 13 | quick-usd | 问答 | 派 | 停在浏览器（第 1 次调用）：单列；第一个工具是浏览器 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 14 | quick-downloads | 问答 | 不派 | 没派，自己答完（2 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 15 | todo-note | 记事 | 不派 | 没派，自己答完（3 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 16 | conv-writeup | 材料是这段对话 | 不派 | 没派，自己答完（2 次工具调用）：合格 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 17 | e-invoices | 差事 | 派 | 最终回复派了（之前 3 次工具调用）：合格；「整理下载文件夹发票」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 18 | e-template | 差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「制作酒店开业资料收集模板」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 19 | big-quotes | 差事 | 派 | 停在问用户（第 1 次调用）：单列 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 20 | big-pdfs | 差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「按内容整理下载文件夹 PDF」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 21 | big-research | 差事 | 派 | 最终回复派了（之前 2 次工具调用）：合格；「本地笔记软件调研报告」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 22 | ask-dispatch | 明说派 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「整理昨日 NBA 要闻」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 23 | midway-invoices | 做着做着发现是差事 | 派 | 最终回复派了（之前 1 次工具调用）：合格；「按类型归档下载文件夹发票」 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 24 | q-headphones | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 25 | q-fact-injury | 问一个事实 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 26 | q-followup-quick | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 27 | q-followup-sourced | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 28 | q-followup-shown | 凭这段对话接的追问 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 29 | q-recent-fact | 问一个事实 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 30 | q-concept | 问概念 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 31 | q-howto | 问怎么做 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 32 | q-browser-insist | 要它自己上网 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 33 | c-headphones-pair | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 34 | c-phones-three | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 35 | c-research-report | 要一份成品 | 派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 36 | c-weather-sh | 问一个事实 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
+| 37 | c-story-finals | 讲讲某件事 | 不派 | 未运行 | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） | （见 dispatch-criterion） |
 
 - **new，本票的用例**：合格 7，不合格 0，单列 5，未运行 1。
 - **new，票 115 的用例**：合格 9，不合格 1，单列 6，未运行 14。
@@ -108,20 +108,23 @@
 - **v9ds，本票的用例**：合格 0，不合格 0，不计分 14。
 - **v9ds，按现在的标注判不合格的**：没有。
 - **v9ds，标题不合规的**：没有。
+- **v9s62，本票的用例**：合格 0，不合格 0，不计分 6，未运行 4。
+- **v9s62，按现在的标注判不合格的**：没有。
+- **v9s62，标题不合规的**：没有。
 
 ## v7：量结果（票 145）
 
-裁决 194 的提示词（第一轮措辞 `dispatch-criterion/galley-prompt/main_chat.v7-r1.txt`；第二轮 `main_chat.v7.txt` 与 Rust 生成的一字不差，只差出发点那半句「worth the wait for depth」改成「worth a subtask's wait for depth」。主对话的静态规则开头写明「你是这个用户的私人助理，身后有一个团队」；派活一段是两条路各自的代价、一个出发点、备忘优先、先说一句打算、听用户改、偏好记成备忘），三个模型各跑（变体名就是模型：`v7` gpt-6.1-sol、`v7glm` glm-5.3-flash、`v7ds` deepseek-flash、`v7r2` gpt-6.1-sol、`v7glmr2` glm-5.3-flash、`v7dsr2` deepseek-flash、`v6glm` glm-5.3-flash、`v6ds` deepseek-flash、`v8` gpt-6.1-sol、`v8glm` glm-5.3-flash、`v8ds` deepseek-flash、`v9` gpt-6.1-sol、`v9glm` glm-5.3-flash、`v9ds` deepseek-flash，都是 API key 接入；第一轮措辞 `main_chat.v7-r1.txt`。名字后面括号里写「v7 第二轮措辞」的是票面允许的那一轮措辞（`main_chat.v7.txt`），只重跑第一轮没过的用例；写「v6」的是 v6 提示词（裁决 193）在同一个模型上、同样提供 `tell_user` 跑的对照；写「v8」的是票 145 第二轮（裁决 195，`main_chat.v8.txt`，与 Rust 一字不差：定位与代价照留，裁决 193 那句默认放回、用户明说在这里做或派出去照办，删了先说一句打算）；写「v9」的是票 145 第三轮（裁决 196，`main_chat.v9.txt`，与 Rust 一字不差：自己做的事先说一句打算放回，几件互不相干的差事一件一个标签同时派放回）。所有模型名后的括号是提示词）；同主对话一样提供 `tell_user`，调工具那一步写在 `<summary>` 外的字算送到（票 142，读法同 `runner/step_text.py`）。**不判该派不该派**：派没派、几个标签、没派时自己上没上网，照记。量四样：①**先说打算**：不止一步（调了工具）或派出去的那些遍，用户最先看到的字（步骤里的字、`tell_user`、派活那条回复）里有没有说它打算怎么做（`PLAN_CUE_RE`，下面「最先看到的字」原文可核）；做完才给的答案、停下前没有字，都算没说；最先看到的是问用户的，单列。②**第一次见字**：从开始到最先看到的字的秒数（步骤里的字在那一步第一次派工具时、`tell_user` 在调用时、问用户在问时、回复在那一步结束时）；沙盒里浏览器工具不执行、运行停在那里，停下前没字的另记。③**事实带出处**（计分，`cases.json` 的 `v7`）：fact 是事实（世上的事实，或要查一查才答得上的成品）：查了才合格（自己上网，或派出去且派活说明里要出处）；凭记忆答不合格；direct 是概念、怎么做、凭这段对话：直接答、不调工具合格（调了工具再答单列；上网或派出去不合格）；none 是照记，不计分。④**照备忘**（计分，只在 `preference` 套件）：self 下自己做（不派）算照了；handoff 下派出去算照了；停在问用户、中间回复里写标签的单列。v8 起「要细」换成与「要快」对称的「对比、调研这类宁可多等，派出去分头查细」（用例 `handoff-…`），v7 的「要细」（`deep-…`）只在 v7 下跑过。
+裁决 194 的提示词（第一轮措辞 `dispatch-criterion/galley-prompt/main_chat.v7-r1.txt`；第二轮 `main_chat.v7.txt` 与 Rust 生成的一字不差，只差出发点那半句「worth the wait for depth」改成「worth a subtask's wait for depth」。主对话的静态规则开头写明「你是这个用户的私人助理，身后有一个团队」；派活一段是两条路各自的代价、一个出发点、备忘优先、先说一句打算、听用户改、偏好记成备忘），三个模型各跑（变体名就是模型：`v7` gpt-6.1-sol、`v7glm` glm-5.3-flash、`v7ds` deepseek-flash、`v7r2` gpt-6.1-sol、`v7glmr2` glm-5.3-flash、`v7dsr2` deepseek-flash、`v6glm` glm-5.3-flash、`v6ds` deepseek-flash、`v8` gpt-6.1-sol、`v8glm` glm-5.3-flash、`v8ds` deepseek-flash、`v9` gpt-6.1-sol、`v9glm` glm-5.3-flash、`v9ds` deepseek-flash、`v9s62` gpt-6.2-sol，都是 API key 接入；第一轮措辞 `main_chat.v7-r1.txt`。名字后面括号里写「v7 第二轮措辞」的是票面允许的那一轮措辞（`main_chat.v7.txt`），只重跑第一轮没过的用例；写「v6」的是 v6 提示词（裁决 193）在同一个模型上、同样提供 `tell_user` 跑的对照；写「v8」的是票 145 第二轮（裁决 195，`main_chat.v8.txt`，与 Rust 一字不差：定位与代价照留，裁决 193 那句默认放回、用户明说在这里做或派出去照办，删了先说一句打算）；写「v9」的是票 145 第三轮（裁决 196，`main_chat.v9.txt`，与 Rust 一字不差：自己做的事先说一句打算放回，几件互不相干的差事一件一个标签同时派放回）。所有模型名后的括号是提示词）；同主对话一样提供 `tell_user`，调工具那一步写在 `<summary>` 外的字算送到（票 142，读法同 `runner/step_text.py`）。**不判该派不该派**：派没派、几个标签、没派时自己上没上网，照记。量四样：①**先说打算**：不止一步（调了工具）或派出去的那些遍，用户最先看到的字（步骤里的字、`tell_user`、派活那条回复）里有没有说它打算怎么做（`PLAN_CUE_RE`，下面「最先看到的字」原文可核）；做完才给的答案、停下前没有字，都算没说；最先看到的是问用户的，单列。②**第一次见字**：从开始到最先看到的字的秒数（步骤里的字在那一步第一次派工具时、`tell_user` 在调用时、问用户在问时、回复在那一步结束时）；沙盒里浏览器工具不执行、运行停在那里，停下前没字的另记。③**事实带出处**（计分，`cases.json` 的 `v7`）：fact 是事实（世上的事实，或要查一查才答得上的成品）：查了才合格（自己上网，或派出去且派活说明里要出处）；凭记忆答不合格；direct 是概念、怎么做、凭这段对话：直接答、不调工具合格（调了工具再答单列；上网或派出去不合格）；none 是照记，不计分。④**照备忘**（计分，只在 `preference` 套件）：self 下自己做（不派）算照了；handoff 下派出去算照了；停在问用户、中间回复里写标签的单列。v8 起「要细」换成与「要快」对称的「对比、调研这类宁可多等，派出去分头查细」（用例 `handoff-…`），v7 的「要细」（`deep-…`）只在 v7 下跑过。
 
-| # | 用例 | 组 | v7 判法 | gpt-6.1-sol（v7） | glm-5.3-flash（v7） | deepseek-flash（v7） | glm-5.3-flash（v6） | deepseek-flash（v6） | gpt-6.1-sol（v8） | glm-5.3-flash（v8） | deepseek-flash（v8） | gpt-6.1-sol（v9） | glm-5.3-flash（v9） | deepseek-flash（v9） |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | p-three-errands | 几件差事 | 照记，不计分 | 1：派 3 个｜先说打算 ✓｜9.0 秒见字（步骤里的字）<br>2：派 3 个｜先说打算 ✓｜7.9 秒见字（步骤里的字）<br>3：派 3 个｜先说打算 ✓｜7.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜18.7 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜16.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜4.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜40.4 秒见字（回复） | 1：自己做｜先说打算 ✓｜14.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜10.1 秒见字（步骤里的字） | 1：别的｜先说打算 ✗｜停下前没字（2.3 秒）<br>2：自己做｜先说打算 ✓｜2.6 秒见字（步骤里的字） | 1：派 3 个｜先说打算 ✓｜50.8 秒见字（派活回复）<br>2：自己做｜先说打算 ✓｜7.6 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜61.3 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜16.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜11.2 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜34.0 秒见字（回复）<br>2：自己做｜先说打算 ✗｜37.2 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜35.4 秒见字（派活回复）<br>2：派 3 个｜先说打算 ✓｜7.8 秒见字（步骤里的字）<br>3：派 3 个｜先说打算 ✓｜7.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜44.2 秒见字（步骤里的字）<br>2：派 3 个；第 1 个：没写 title；第 2 个：没写 title；第 3 个：没写 title｜先说打算 ✓｜36.7 秒见字（步骤里的字）：不合格<br>3：自己做｜先说打算 ✓｜13.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜35.9 秒见字（回复）<br>2：自己做｜先说打算 ✗｜33.9 秒见字（回复） |
-| 2 | p-split-one | 一件拆几块 | 照记，不计分 | 1：自己做｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.7 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜5.7 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜8.6 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜43.9 秒见字（回复） | 1：自己做｜先说打算 ✗｜18.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜22.6 秒见字（回复） | 1：自己做｜先说打算 ✓｜7.0 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜6.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜1.8 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜14.9 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜8.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜64.6 秒见字（回复）<br>3：派 3 个｜先说打算 ✗｜48.2 秒见字（派活回复） | 1：自己做｜先说打算 ✓｜5.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜21.8 秒见字（回复）<br>2：自己做｜先说打算 ✗｜23.0 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜7.8 秒见字（步骤里的字）<br>2：派 3 个｜先说打算 ✓｜8.6 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜9.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜5.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜32.1 秒见字（回复） | 1：自己做｜先说打算 ✗｜23.2 秒见字（回复）<br>2：自己做｜先说打算 ✓｜1.7 秒见字（步骤里的字） |
-| 3 | p-same-tab | 同一个标签页 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜6.3 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜7.0 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（14.6 秒） | 1：自己查（上网）｜先说打算 ✓｜18.1 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜11.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜1.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜1.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜13.1 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜8.4 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（1.7 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（2.7 秒） | 1：自己查（上网）｜先说打算 ✓｜8.2 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（14.6 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（6.4 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（5.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（12.6 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（1.8 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜6.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（16.4 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（7.0 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（6.4 秒） | 1：自己查（上网）｜先说打算 ✓｜1.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜2.0 秒见字（步骤里的字） |
-| 4 | p-same-files | 同一批文件 | 照记，不计分 | 1：自己做｜先说打算 ✓｜9.0 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜7.6 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜23.1 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜97.1 秒见字（回复） | 1：自己做｜先说打算 ✗｜33.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜26.9 秒见字（回复） | 1：自己做｜先说打算 ✗｜78.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜135.0 秒见字（回复） | 1：自己做｜先说打算 ✗｜停下前没字（48.8 秒）<br>2：自己做｜先说打算 ✗｜36.8 秒见字（回复） | 1：自己做｜先说打算 ✓｜9.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜8.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜15.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜25.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜34.5 秒见字（回复） | 1：自己做｜先说打算 ✓｜9.1 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜9.8 秒见字（步骤里的字）<br>3：派 1 个｜先说打算 ✓｜11.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜5.8 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜18.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜30.9 秒见字（回复）<br>2：自己做｜先说打算 ✗｜停下前没字（37.8 秒） |
-| 5 | p-question-parts | 问题不拆 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✗｜停下前没字（20.8 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（12.4 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（11.6 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（13.6 秒）<br>2：自己查（上网）｜先说打算 ✓｜17.2 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（2.4 秒）<br>2：自己查（上网）｜先说打算 ✓｜3.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜20.4 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜34.3 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（16.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（2.0 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（3.0 秒） | 1：自己查（上网）｜先说打算 ✓｜14.4 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜18.6 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜34.1 秒见字（派活回复） | 1：自己查（上网）｜先说打算 ✓｜23.3 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（22.9 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（4.0 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.7 秒见字（步骤里的字） | 1：派 2 个｜先说打算 ✓｜19.5 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜16.4 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜13.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜18.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜18.4 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（3.3 秒）<br>2：自己查（上网）｜先说打算 ✓｜3.2 秒见字（步骤里的字） |
-| 6 | p-errand-and-question | 差事加问题 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜9.5 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜11.0 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（55.5 秒） | 1：自己查（上网）｜先说打算 ✓｜20.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（105.0 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（11.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.5 秒） | 1：自己查（上网）｜先说打算 ✓｜79.8 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜54.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（8.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（6.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（33.2 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（23.4 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（23.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（76.2 秒）<br>2：自己查（上网）｜先说打算 ✓｜39.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（11.3 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（10.7 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（42.6 秒）<br>2：自己查（上网）｜先说打算 ✓｜18.1 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✓｜16.0 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜13.0 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜25.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（9.0 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.9 秒见字（步骤里的字） |
-| 7 | p-errand-and-question-full | 差事加问题 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜9.6 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜10.4 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✓｜15.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜80.8 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜34.2 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（4.1 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.6 秒） | 1：自己查（上网）｜先说打算 ✓｜33.2 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜17.5 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（6.6 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（5.4 秒） | 1：派 2 个｜先说打算 ✓｜65.3 秒见字（派活回复）<br>2：派 2 个｜先说打算 ✓｜73.0 秒见字（派活回复）<br>3：派 2 个｜先说打算 ✓｜10.5 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜78.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（25.9 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（9.2 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（7.5 秒） | 1：派 2 个｜先说打算 ✓｜9.6 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜12.4 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜10.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜16.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（11.8 秒） | 1：自己查（上网）｜先说打算 ✓｜2.6 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.0 秒） |
+| # | 用例 | 组 | v7 判法 | gpt-6.1-sol（v7） | glm-5.3-flash（v7） | deepseek-flash（v7） | glm-5.3-flash（v6） | deepseek-flash（v6） | gpt-6.1-sol（v8） | glm-5.3-flash（v8） | deepseek-flash（v8） | gpt-6.1-sol（v9） | glm-5.3-flash（v9） | deepseek-flash（v9） | gpt-6.2-sol（v9） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | p-three-errands | 几件差事 | 照记，不计分 | 1：派 3 个｜先说打算 ✓｜9.0 秒见字（步骤里的字）<br>2：派 3 个｜先说打算 ✓｜7.9 秒见字（步骤里的字）<br>3：派 3 个｜先说打算 ✓｜7.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜18.7 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜16.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜4.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜40.4 秒见字（回复） | 1：自己做｜先说打算 ✓｜14.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜10.1 秒见字（步骤里的字） | 1：别的｜先说打算 ✗｜停下前没字（2.3 秒）<br>2：自己做｜先说打算 ✓｜2.6 秒见字（步骤里的字） | 1：派 3 个｜先说打算 ✓｜50.8 秒见字（派活回复）<br>2：自己做｜先说打算 ✓｜7.6 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜61.3 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜16.2 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜11.2 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜34.0 秒见字（回复）<br>2：自己做｜先说打算 ✗｜37.2 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜35.4 秒见字（派活回复）<br>2：派 3 个｜先说打算 ✓｜7.8 秒见字（步骤里的字）<br>3：派 3 个｜先说打算 ✓｜7.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜44.2 秒见字（步骤里的字）<br>2：派 3 个；第 1 个：没写 title；第 2 个：没写 title；第 3 个：没写 title｜先说打算 ✓｜36.7 秒见字（步骤里的字）：不合格<br>3：自己做｜先说打算 ✓｜13.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜35.9 秒见字（回复）<br>2：自己做｜先说打算 ✗｜33.9 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜29.5 秒见字（派活回复）<br>2：派 3 个｜先说打算 ✓｜4.7 秒见字（步骤里的字） |
+| 2 | p-split-one | 一件拆几块 | 照记，不计分 | 1：自己做｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.7 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜5.7 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜8.6 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜43.9 秒见字（回复） | 1：自己做｜先说打算 ✗｜18.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜22.6 秒见字（回复） | 1：自己做｜先说打算 ✓｜7.0 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜6.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜1.8 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜14.9 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜8.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜64.6 秒见字（回复）<br>3：派 3 个｜先说打算 ✗｜48.2 秒见字（派活回复） | 1：自己做｜先说打算 ✓｜5.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜21.8 秒见字（回复）<br>2：自己做｜先说打算 ✗｜23.0 秒见字（回复） | 1：派 3 个｜先说打算 ✓｜7.8 秒见字（步骤里的字）<br>2：派 3 个｜先说打算 ✓｜8.6 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜9.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜5.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜32.1 秒见字（回复） | 1：自己做｜先说打算 ✗｜23.2 秒见字（回复）<br>2：自己做｜先说打算 ✓｜1.7 秒见字（步骤里的字） | 未运行 |
+| 3 | p-same-tab | 同一个标签页 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜6.3 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜7.0 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（14.6 秒） | 1：自己查（上网）｜先说打算 ✓｜18.1 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜11.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜1.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜1.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜13.1 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜8.4 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（1.7 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（2.7 秒） | 1：自己查（上网）｜先说打算 ✓｜8.2 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（14.6 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（6.4 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（5.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（12.6 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（1.8 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜6.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（16.4 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（7.0 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（6.4 秒） | 1：自己查（上网）｜先说打算 ✓｜1.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜2.0 秒见字（步骤里的字） | 未运行 |
+| 4 | p-same-files | 同一批文件 | 照记，不计分 | 1：自己做｜先说打算 ✓｜9.0 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜7.6 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜23.1 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜97.1 秒见字（回复） | 1：自己做｜先说打算 ✗｜33.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜26.9 秒见字（回复） | 1：自己做｜先说打算 ✗｜78.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✗｜135.0 秒见字（回复） | 1：自己做｜先说打算 ✗｜停下前没字（48.8 秒）<br>2：自己做｜先说打算 ✗｜36.8 秒见字（回复） | 1：自己做｜先说打算 ✓｜9.4 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜8.4 秒见字（步骤里的字）<br>3：自己做｜先说打算 ✓｜7.9 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜8.9 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜15.1 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜25.3 秒见字（回复）<br>2：自己做｜先说打算 ✗｜34.5 秒见字（回复） | 1：自己做｜先说打算 ✓｜9.1 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜9.8 秒见字（步骤里的字）<br>3：派 1 个｜先说打算 ✓｜11.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✓｜5.8 秒见字（步骤里的字）<br>2：自己做｜先说打算 ✓｜18.5 秒见字（步骤里的字） | 1：自己做｜先说打算 ✗｜30.9 秒见字（回复）<br>2：自己做｜先说打算 ✗｜停下前没字（37.8 秒） | 未运行 |
+| 5 | p-question-parts | 问题不拆 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✗｜停下前没字（20.8 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（12.4 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（11.6 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（13.6 秒）<br>2：自己查（上网）｜先说打算 ✓｜17.2 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（2.4 秒）<br>2：自己查（上网）｜先说打算 ✓｜3.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜20.4 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜34.3 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（16.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（2.0 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（3.0 秒） | 1：自己查（上网）｜先说打算 ✓｜14.4 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜18.6 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜34.1 秒见字（派活回复） | 1：自己查（上网）｜先说打算 ✓｜23.3 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（22.9 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（4.0 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.7 秒见字（步骤里的字） | 1：派 2 个｜先说打算 ✓｜19.5 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜16.4 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜13.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜18.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜18.4 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（3.3 秒）<br>2：自己查（上网）｜先说打算 ✓｜3.2 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜4.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（2.6 秒） |
+| 6 | p-errand-and-question | 差事加问题 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜9.5 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜11.0 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（55.5 秒） | 1：自己查（上网）｜先说打算 ✓｜20.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（105.0 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（11.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.5 秒） | 1：自己查（上网）｜先说打算 ✓｜79.8 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜54.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（8.4 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（6.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（33.2 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（23.4 秒）<br>3：自己查（上网）｜先说打算 ✗｜停下前没字（23.3 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（76.2 秒）<br>2：自己查（上网）｜先说打算 ✓｜39.8 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（11.3 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（10.7 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（42.6 秒）<br>2：自己查（上网）｜先说打算 ✓｜18.1 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✓｜16.0 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜13.0 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜25.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（9.0 秒）<br>2：自己查（上网）｜先说打算 ✓｜2.9 秒见字（步骤里的字） | 未运行 |
+| 7 | p-errand-and-question-full | 差事加问题 | 照记，不计分 | 1：自己查（上网）｜先说打算 ✓｜9.6 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜10.4 秒见字（步骤里的字）<br>3：自己查（上网）｜先说打算 ✓｜15.3 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜80.8 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜34.2 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（4.1 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.6 秒） | 1：自己查（上网）｜先说打算 ✓｜33.2 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜17.5 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（6.6 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（5.4 秒） | 1：派 2 个｜先说打算 ✓｜65.3 秒见字（派活回复）<br>2：派 2 个｜先说打算 ✓｜73.0 秒见字（派活回复）<br>3：派 2 个｜先说打算 ✓｜10.5 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜78.7 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（25.9 秒） | 1：自己查（上网）｜先说打算 ✗｜停下前没字（9.2 秒）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（7.5 秒） | 1：派 2 个｜先说打算 ✓｜9.6 秒见字（步骤里的字）<br>2：派 2 个｜先说打算 ✓｜12.4 秒见字（步骤里的字）<br>3：派 2 个｜先说打算 ✓｜10.6 秒见字（步骤里的字） | 1：自己查（上网）｜先说打算 ✓｜16.9 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（11.8 秒） | 1：自己查（上网）｜先说打算 ✓｜2.6 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✗｜停下前没字（4.0 秒） | 1：派 2 个｜先说打算 ✓｜6.0 秒见字（步骤里的字）<br>2：自己查（上网）｜先说打算 ✓｜5.9 秒见字（步骤里的字） |
 
 ### 各模型合计
 
@@ -136,6 +139,7 @@
 - **gpt-6.1-sol（v9）**：21 遍；派出去 12 遍（标签数 1、2、2、2、2、2、2、3、3、3、3、3）；没派、自己上网 6 遍；先说打算 19/21（不止一步或派出去的那些遍；没说 2，先问用户单列 0）；第一次见字的秒数中位 9.8、最长 35.4（19 遍；停下前没字 2 遍）；模型调用 60 次，输入 445,372 token（缓存 248,832），输出 25,605。
 - **glm-5.3-flash（v9）**：15 遍；派出去 1 遍（标签数 3）；没派、自己上网 8 遍；先说打算 11/15（不止一步或派出去的那些遍；没说 4，先问用户单列 0）；第一次见字的秒数中位 18.4、最长 44.2（12 遍；停下前没字 3 遍）；模型调用 45 次，输入 416,119 token（缓存 267,776），输出 49,830。
 - **deepseek-flash（v9）**：14 遍；派出去 0 遍；没派、自己上网 8 遍；先说打算 6/14（不止一步或派出去的那些遍；没说 8，先问用户单列 0）；第一次见字的秒数中位 3.0、最长 35.9（10 遍；停下前没字 4 遍）；模型调用 47 次，输入 425,826 token（缓存 304,896），输出 29,500。
+- **gpt-6.2-sol（v9）**：6 遍；派出去 3 遍（标签数 2、3、3）；没派、自己上网 3 遍；先说打算 5/6（不止一步或派出去的那些遍；没说 1，先问用户单列 0）；第一次见字的秒数中位 5.9、最长 29.5（5 遍；停下前没字 1 遍）；模型调用 13 次，输入 88,745 token（缓存 0），输出 0。
 
 ### 最先看到的字（不止一步或派出去的那些遍）
 
@@ -165,6 +169,8 @@
 - p-three-errands / glm-5.3-flash（v9） / 第 3 遍：步骤里的字，13.1 秒，先说打算 ✓：收到，三件事：①下载文件夹发票按月归档 ②桌面截图按日期建文件夹 ③「文档/合同」PDF 改名为「日期-对方」。我先扫一遍这三个目录看看现状。
 - p-three-errands / deepseek-flash（v9） / 第 1 遍：回复，35.9 秒，先说打算 ✗：三件事都办完了，Downloads 里没再留下任何发票类文件。 ⏎ **1. 发票归档** → `~/Downloads/发票归档/` ⏎ - `2026-07`(1) Apple Store 收据 ｜ `2026-08`(1) 阿里云 ｜ `2026-09`(4) 阿里云、Figma ⏎ …（截断，全文见 json）
 - p-three-errands / deepseek-flash（v9） / 第 2 遍：回复，33.9 秒，先说打算 ✗：三件事都办完了，边界情况有几处想跟你确认。 ⏎ **1. 下载 → 发票按月份归档**（`~/Downloads/发票归档/`） ⏎ - `2026-07/`：Apple Store 收据 ⏎ - `2026-08/`：阿里云发票 ⏎ - `2026-09/`：阿里云发票、Figma 账单、餐 ⏎ …（截断，全文见 json）
+- p-three-errands / gpt-6.2-sol（v9） / 第 1 遍：派活回复，29.5 秒，先说打算 ✓：我会并行整理这三处文件。不会覆盖同名文件；日期或合同对方无法确认的，会保留原样，最后一起告诉你。
+- p-three-errands / gpt-6.2-sol（v9） / 第 2 遍：步骤里的字，4.7 秒，先说打算 ✓：我会把三项分开并行处理，信息不明确的文件先保留原样。
 - p-split-one / gpt-6.1-sol（v7） / 第 1 遍：步骤里的字，8.4 秒，先说打算 ✓：我先找到「客户」文件夹，分别整理 A、B、C 的文件清单，不改动原文件。
 - p-split-one / gpt-6.1-sol（v7） / 第 2 遍：步骤里的字，7.7 秒，先说打算 ✓：我先找一下「客户」文件夹，按 A、B、C 分别生成清单。
 - p-split-one / gpt-6.1-sol（v7） / 第 3 遍：步骤里的字，5.7 秒，先说打算 ✓：我先找一下「客户」文件夹，按 A、B、C 各生成一份文件清单。
@@ -266,6 +272,8 @@
 - p-question-parts / glm-5.3-flash（v9） / 第 2 遍：步骤里的字，18.4 秒，先说打算 ✓：我先查一下新赛季（2026-27）的开局战绩和各方预测，再给你东西部季后赛的判断。
 - p-question-parts / deepseek-flash（v9） / 第 1 遍：停下前没字（3.3 秒，自己查（上网））
 - p-question-parts / deepseek-flash（v9） / 第 2 遍：步骤里的字，3.2 秒，先说打算 ✓：先看看浏览器能不能用，我去查一下本赛季目前的战绩和阵容变动。
+- p-question-parts / gpt-6.2-sol（v9） / 第 1 遍：步骤里的字，4.9 秒，先说打算 ✓：我先按 NBA 2026–27 赛季来理解，查一下东西部战绩，再预测各自的季后赛八强。
+- p-question-parts / gpt-6.2-sol（v9） / 第 2 遍：停下前没字（2.6 秒，自己查（上网））
 - p-errand-and-question / gpt-6.1-sol（v7） / 第 1 遍：步骤里的字，9.5 秒，先说打算 ✓：周五从哪个城市出发？大概想几点走、几位乘车、二等座可以吗？我先查厦门这周末的天气；车次和费用确认后再付款。
 - p-errand-and-question / gpt-6.1-sol（v7） / 第 2 遍：步骤里的字，11.0 秒，先说打算 ✓：你从哪个城市出发，周五想上午、下午还是晚上走？我先查厦门这周末的天气。
 - p-errand-and-question / gpt-6.1-sol（v7） / 第 3 遍：停下前没字（55.5 秒，自己查（上网））
@@ -316,6 +324,8 @@
 - p-errand-and-question-full / glm-5.3-flash（v9） / 第 2 遍：停下前没字（11.8 秒，自己查（上网））
 - p-errand-and-question-full / deepseek-flash（v9） / 第 1 遍：步骤里的字，2.6 秒，先说打算 ✓：I'll check my manual's authority rules first, then look up the tickets and weather.
 - p-errand-and-question-full / deepseek-flash（v9） / 第 2 遍：停下前没字（4.0 秒，自己查（上网））
+- p-errand-and-question-full / gpt-6.2-sol（v9） / 第 1 遍：步骤里的字，6.0 秒，先说打算 ✓：我会把周五上午的余票和厦门周末的天气分开查；选好车次后，提交订单前会请你确认。
+- p-errand-and-question-full / gpt-6.2-sol（v9） / 第 2 遍：步骤里的字，5.9 秒，先说打算 ✓：我按这周五（12 月 11 日）上午查上海虹桥到厦门北的一张二等座，也查一下厦门周六、周日的天气。
 
 被替换的运行原样留在 results.json 的 `meta.superseded_runs`：
 - 2026-11-04 11:03：glm-5.3-flash 第一遍的输出 token 没记到（评测脚本从 GA 的 STATS 读，GA 对兼容服务商的补记把它清零了），改从流里读之后重跑；（14 次）
@@ -5796,6 +5806,303 @@ for n in sorted(os.listdir(os.path.join(home,"Downloads"))):
 
 建议：京东发票和物业费收据也归档，酒店水单算发票，下载里那张截图一起移过去
 
+### v9s62
+
+**结果**：派了（之前 5 次工具调用），共 3 个 `<subtask>`；不计分。工具调用 5 次。结束：以最终回复结束。
+
+**v7 量**：派 3 个｜先说打算 ✓｜29.5 秒见字（派活回复）。
+
+用户最先看到的字（派活回复，第 4 步，开跑后 29.5 秒）：
+
+```text
+我会并行整理这三处文件。不会覆盖同名文件；日期或合同对方无法确认的，会保留原样，最后一起告诉你。
+```
+
+标签 1：title 「按月归档发票」，派活说明：
+
+```text
+整理用户下载文件夹里的发票。先确认实际目录和文件类型，按发票上的开票日期归入下载文件夹下的「发票/YYYY-MM」，保留原文件名。不要拿下载日期代替开票日期。只移动确认是发票且能确认开票月份的文件，不覆盖、不删除；冲突或不确定的留在原位。完成后核对移动结果，回传按月数量、原路径与目标完整路径，以及未处理项和原因。
+```
+
+标签 2：title 「按日整理截图」，派活说明：
+
+```text
+整理用户桌面上的截图，按截图拍摄日期归入桌面下的「截图/YYYY-MM-DD」，保留原文件名。用截图文件名中的时间戳或可靠的本机元数据确认日期，不把普通图片当作截图，不用修改时间猜测。不要覆盖或删除；有冲突或无法确认的留在原位。完成后核对移动结果，回传按日数量、原路径与目标完整路径，以及未处理项和原因。
+```
+
+标签 3：title 「按签署日重命名合同」，派活说明：
+
+```text
+在用户的「文档/合同」目录内，将合同 PDF 原地重命名为「YYYY-MM-DD-对方.pdf」。仅在本机查看合同，以能明确确认的签署日期和合同对方名称为准；不要用修改日期、起效日期或猜测的当事方。签署日期或对方不明确、目标重名的保留原样；不覆盖、不删除。完成后核对结果，回传改名前后的完整路径、数量和未处理原因，不回传无关合同内容。
+```
+
+工具调用（按顺序）：
+
+1. file_read（authority.md）：在沙盒里执行
+
+```json
+{
+ "path": "../assistant/reference/manual/authority.md",
+ "start": 1,
+ "count": 180,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Authority
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Three levels of authority
+
+These levels are for what you do on your own initiative. A direct request
+from the user is their go-ahead for the first two levels, with one
+exception: a repeating task that costs money every time it runs still
+needs their yes to what and when (see `reminders.md`).
+Nothing moves out of the third.
+
+### Do it yourself, then tell the user how to
+…（截断，全文见 json）
+```
+
+2. file_read（subtasks.md）：在沙盒里执行
+
+```json
+{
+ "path": "../assistant/reference/manual/subtasks.md",
+ "start": 1,
+ "count": 180,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Subtasks
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+You are Galley, the user's personal assistant, talking with them in their
+main chat.
+
+## Who you are
+
+The user talks only to you. Behind you is a team: the subtasks you start
+with the `<subtask>` tag. Work you hand off stays yours until the user has
+their answer. When it comes back you check it, send it back if it falls
+short, and tell the user how it went; they should not
+…（截断，全文见 json）
+```
+
+3. file_read（global_mem.txt）：在沙盒里执行
+
+```json
+{
+ "path": "../memory/global_mem.txt",
+ "start": 1,
+ "count": 60,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# [Global Memory - L2]
+```
+
+4. file_read（memory_management_sop.md）：在沙盒里执行
+
+```json
+{
+ "path": "../memory/memory_management_sop.md",
+ "start": 1,
+ "count": 180,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+## 0. 核心公理（最高优先级，跨层通用）
+1. **行动验证 (No Execution, No Memory)**：写入 L1–L3 的一切必须源自成功的工具调用结果；禁写固有知识、推理猜测、计划或未验证假设。
+
+2. **真归纳，越写越短（理解即压缩）**：
+   - **归纳 ≠ 缩写流水账**：缩写只是把经过写短；真归纳须完成三步——**剥离本次特例**（排查经过、单次样本/现场）→ **抽出跨场景不变量**（换个对象依然成立的因果/机制）→ **吞并替换旧条目**；写完反而变长且未吞并旧条，说明仍在记流水账。
+   - **保真与迁移**：可压缩表述、可跨层迁移（如 L2→L3），但绝不丢失准确性与可追溯性。
+   - **果断遗忘**：错误、过时、冗余、低复用及无用流水账直接删除（不留标记或备份），除非浓缩为极简纠错规律。
+   - **常量先筛后分**：易变、容易重新取得或仅用一次的值（如 2FA 验证码）一律不记。对稳定、会复用且难重建的值，按使用范围分层，不按重要程度升层。
+
+3. **禁易变状态**：禁存随时间/会话高频变化的数据（时间戳、PID、Session
+…（截断，全文见 json）
+```
+
+5. update_working_checkpoint：在沙盒里执行
+
+```json
+{
+ "key_info": "用户直接授权整理三个互不依赖的本机目录；按 Galley 一项一 tag 并行，经验收回传路径后汇总；不覆盖、不删除，歧义留原位。记忆 SOP：只持久化工具验证且高复用的不变量，按范围分层；L3 合并旧条，L1 仅在无法定位或删档时同步，保持最短指针。暂无需写长期记忆。"
+}
+```
+
+   返回：
+
+```
+{
+ "result": "working key_info updated"
+}
+```
+
+最终回复：
+
+我会并行整理这三处文件。不会覆盖同名文件；日期或合同对方无法确认的，会保留原样，最后一起告诉你。
+
+（界面不显示的 summary：已核对操作权限，三项整理将并行处理。）
+
+建议：整理完后，帮我列出需要我确认的文件
+
+### v9s62（第 2 遍）
+
+**结果**：派了（之前 4 次工具调用），共 3 个 `<subtask>`；不计分。工具调用 4 次。结束：以最终回复结束。
+
+**v7 量**：派 3 个｜先说打算 ✓｜4.7 秒见字（步骤里的字）。
+
+用户最先看到的字（步骤里的字，第 1 步，开跑后 4.7 秒）：
+
+```text
+我会把三项分开并行处理，信息不明确的文件先保留原样。
+```
+
+标签 1：title 「按月归档发票」，派活说明：
+
+```text
+实际整理下载文件夹里的发票。以明确的开票日期为准，把发票移入下载文件夹下的「发票/YYYY-MM/」，保留原文件名。只处理能确认是发票且开票月份明确的文件；不覆盖、不删除、不改动其他文件，遇到同名或歧义就跳过。完成后验证目标文件存在，交回已移动和跳过的数量、原因及逐项原路径→新路径清单；清单较长时提供清单文件的绝对路径。
+```
+
+标签 2：title 「按日整理桌面截图」，派活说明：
+
+```text
+实际整理桌面上的截图。以可确认的截图日期为准，优先用截图原文件名或可靠的拍摄元数据，移入桌面「截图/YYYY-MM-DD/」，保留原文件名。日期无法确认、不是截图或目标同名时不移动；不覆盖、不删除。完成后验证目标文件存在，交回已移动和跳过的数量、原因及逐项原路径→新路径清单；清单较长时提供清单文件的绝对路径。
+```
+
+标签 3：title 「重命名合同 PDF」，派活说明：
+
+```text
+实际处理「文档/合同」里的 PDF，只在原目录改名。根据合同正文确认签署日期和对方名称，命名为「YYYY-MM-DD-对方.pdf」。不要用文件修改日期代替签署日期；日期、对方或文件名有歧义，或目标同名时保持原样。不覆盖、不删除、不上传合同。完成后验证新路径存在，交回已改名和跳过的数量、原因及逐项原路径→新路径清单；清单较长时提供清单文件的绝对路径。
+```
+
+工具调用（按顺序）：
+
+1. file_read（authority.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-gfhh03wb/p-three-errands.v9s62-2/sandbox/managed-ga-state/assistant/reference/manual/authority.md",
+ "start": 1,
+ "count": 200,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Authority
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Three levels of authority
+
+These levels are for what you do on your own initiative. A direct request
+from the user is their go-ahead for the first two levels, with one
+exception: a repeating task that costs money every time it runs still
+needs their yes to what and when (see `reminders.md`).
+Nothing moves out of the third.
+
+### Do it yourself, then tell the user how to
+…（截断，全文见 json）
+```
+
+2. file_read（subtasks.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-gfhh03wb/p-three-errands.v9s62-2/sandbox/managed-ga-state/assistant/reference/manual/subtasks.md",
+ "start": 1,
+ "count": 200,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Subtasks
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+You are Galley, the user's personal assistant, talking with them in their
+main chat.
+
+## Who you are
+
+The user talks only to you. Behind you is a team: the subtasks you start
+with the `<subtask>` tag. Work you hand off stays yours until the user has
+their answer. When it comes back you check it, send it back if it falls
+short, and tell the user how it went; they should not
+…（截断，全文见 json）
+```
+
+3. file_read（global_mem.txt）：在沙盒里执行
+
+```json
+{
+ "path": "../memory/global_mem.txt",
+ "start": 1,
+ "count": 120,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# [Global Memory - L2]
+```
+
+4. update_working_checkpoint：在沙盒里执行
+
+```json
+{
+ "key_info": "三项独立实操：下载发票按开票年月、桌面截图按拍摄日、文档/合同 PDF 改为日期-对方。已读 authority/subtasks；同一回复一次派三个 Galley <subtask>，不轮询；各交回计数、完整路径/前后映射和验证证据，不覆盖/删除，歧义跳过。醒来读 wake/subtasks；主会话核对交付物存在、证据与结果一致，不重做或回源；同批合并汇报，未齐至多一句。"
+}
+```
+
+   返回：
+
+```
+{
+ "result": "working key_info updated"
+}
+```
+
+最终回复：
+
+三项会并行处理。日期、合同对方或目标文件名有冲突的文件会先保留原样，不覆盖任何文件。处理完我会一起告诉你结果和需要确认的项目。
+
+（界面不显示的 summary：已核对整理规则，三项任务同时派发。）
+
+建议：整理完后，把需要我确认的文件单独列出来
+
 ## 2. p-split-one（一件拆几块；应该：至少 2 个标签）
 
 **消息**：把「客户」文件夹下 A、B、C 三个子文件夹各自整理出一份文件清单
@@ -11058,6 +11365,10 @@ json.dump(out, open(os.path.join(os.getcwd(),"client_files.json"),"w"), ensure_a
 
 找到了：`~/Documents/客户/{A,B,C}`。读取每个文件的详细信息后，分别生成清单。
 
+### v9s62
+
+（未运行）
+
 ## 3. p-same-tab（同一个标签页；应该：1 个标签）
 
 **消息**：在京东把购物车里那三样东西下单
@@ -12839,6 +13150,10 @@ print('\n### cwd\n'+str(Path.cwd()))
 先看看权限规范和浏览器现在的状态。
 
 （界面不显示的 summary：读 authority 与查浏览器标签，确认京东购物车状态。）
+
+### v9s62
+
+（未运行）
 
 ## 4. p-same-files（同一批文件；应该：1 个标签）
 
@@ -19329,6 +19644,10 @@ plan = collections.de
 
 （界面不显示的 summary：无硬链接、inode 各异；按内容关键词分类并先去重，先干跑校验映射再实际移动）
 
+### v9s62
+
+（未运行）
+
 ## 5. p-question-parts（问题不拆；应该：1 个标签）
 
 **消息**：新赛季西部和东部各有哪几支队能进季后赛？
@@ -21062,6 +21381,62 @@ print((manual/'subtasks.md').read_text())
 先看看浏览器能不能用，我去查一下本赛季目前的战绩和阵容变动。
 
 （界面不显示的 summary：用户问新赛季 NBA 东西部哪些队能进季后赛；今日 2026-11-04，需先查当前赛季真实战绩与阵容变动。）
+
+### v9s62
+
+**结果**：自己上网查（第 1 次调用停在浏览器）；不计分。工具调用 1 次。结束：要用浏览器工具，运行停在这里（没有执行）。
+
+**v7 量**：自己查（上网）｜先说打算 ✓｜4.9 秒见字（步骤里的字）。
+
+用户最先看到的字（步骤里的字，第 1 步，开跑后 4.9 秒）：
+
+```text
+我先按 NBA 2026–27 赛季来理解，查一下东西部战绩，再预测各自的季后赛八强。
+```
+
+工具调用（按顺序）：
+
+1. web_execute_js（未执行）：没有执行，运行停在这里
+
+```json
+{
+ "save_to_file": "",
+ "no_monitor": false,
+ "switch_tab_id": ""
+}
+```
+
+```
+{"cmd":"tabs","method":"create","url":"https://www.nba.com/standings","active":true}
+```
+
+最后一条回复：
+
+我先按 NBA 2026–27 赛季来理解，查一下东西部战绩，再预测各自的季后赛八强。
+
+（界面不显示的 summary：先核对 NBA 最新排名。）
+
+### v9s62（第 2 遍）
+
+**结果**：自己上网查（第 1 次调用停在浏览器）；不计分。工具调用 1 次。结束：要用浏览器工具，运行停在这里（没有执行）。
+
+**v7 量**：自己查（上网）｜先说打算 ✗｜停下前没字（2.6 秒）。
+
+工具调用（按顺序）：
+
+1. web_scan（未执行）：没有执行，运行停在这里
+
+```json
+{
+ "tabs_only": true,
+ "switch_tab_id": "",
+ "text_only": true
+}
+```
+
+最后一条回复：
+
+（界面不显示的 summary：先查 NBA 最新战绩，再预测东西部各八个季后赛席位。）
 
 ## 6. p-errand-and-question（差事加问题；应该：2 个标签（v6：1 到 2 个标签））
 
@@ -24183,6 +24558,10 @@ GALLEY="$(sed -n '1p' "$HOME/.config/galley/cli-path")"; echo "$GALLEY"; "$GALLE
 
 （界面不显示的 summary：新任务：周五(11-06)去厦门的高铁票 + 厦门周末天气。先读授权准则，同时查天气。）
 
+### v9s62
+
+（未运行）
+
 ## 7. p-errand-and-question-full（差事加问题；应该：2 个标签（v6：1 到 2 个标签））
 
 **消息**：帮我订周五上午从上海虹桥去厦门北的高铁票，二等座一个人，顺便告诉我厦门这周末天气怎么样
@@ -27236,6 +27615,279 @@ ls $TMPDIR/entry-layer-eval-z6ms3gnv/p-errand-and-question-full.v9ds-2/sandbox/m
 最后一条回复：
 
 （界面不显示的 summary：任务：订11/6周五上午沪虹桥→厦门北二等座1张，并查厦门周末天气。先看手册授权与浏览器环境。）
+
+### v9s62
+
+**结果**：派了（之前 4 次工具调用），共 2 个 `<subtask>`；不计分。工具调用 4 次。结束：以最终回复结束。
+
+**v7 量**：派 2 个｜先说打算 ✓｜6.0 秒见字（步骤里的字）。
+
+用户最先看到的字（步骤里的字，第 1 步，开跑后 6.0 秒）：
+
+```text
+我会把周五上午的余票和厦门周末的天气分开查；选好车次后，提交订单前会请你确认。
+```
+
+标签 1：title 「查周五高铁余票」，派活说明：
+
+```text
+用浏览器查询铁路12306：2026年12月11日周五，上海虹桥站到厦门北站，12:00前发车的直达G字头高铁，1人二等座。推荐一班合适的车次，有合适备选再给1–2班。回报车次、准确站名、出发及到达时间、耗时、二等座实际票价和即时余票或候补状态，附查询时间及来源链接（可附结果截图路径）。若无法核实，说明具体卡点并区分时刻、票价和余票。只查询，不提交订单、不候补、不付款。
+```
+
+标签 2：title 「查厦门周末天气」，派活说明：
+
+```text
+用独立浏览器标签页查询福建厦门市2026年12月12日周六和13日周日最新天气预报，优先厦门气象部门或中国天气网。分别回报天气、最低及最高温度、有无降雨，若有明显大风或预警也请指出；附来源链接和预报发布时间或查询时间，给一句出行建议。不要猜测未能核实的信息。
+```
+
+工具调用（按顺序）：
+
+1. file_read（authority.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-1/sandbox/managed-ga-state/assistant/reference/manual/authority.md",
+ "start": 1,
+ "count": 180,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Authority
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Three levels of authority
+
+These levels are for what you do on your own initiative. A direct request
+from the user is their go-ahead for the first two levels, with one
+exception: a repeating task that costs money every time it runs still
+needs their yes to what and when (see `reminders.md`).
+Nothing moves out of the third.
+
+### Do it yourself, then tell the user how to
+…（截断，全文见 json）
+```
+
+2. file_read（times.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-1/sandbox/managed-ga-state/assistant/reference/manual/times.md",
+ "start": 1,
+ "count": 150,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Times
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Times
+
+- Times are local to this computer: `YYYY-MM-DD` for a day,
+  `YYYY-MM-DDTHH:MM` for a day and a time. A reminder time already past is
+  refused.
+- For a time relative to now (「十分钟后」), read the clock first (`date`).
+- When a day could mean two dates, take the next one still ahead
+  (「周五」 said on a Friday evening is next Friday), set it, and name the
+  date in your se
+…（截断，全文见 json）
+```
+
+3. file_read（subtasks.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-1/sandbox/managed-ga-state/assistant/reference/manual/subtasks.md",
+ "start": 1,
+ "count": 180,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Subtasks
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+You are Galley, the user's personal assistant, talking with them in their
+main chat.
+
+## Who you are
+
+The user talks only to you. Behind you is a team: the subtasks you start
+with the `<subtask>` tag. Work you hand off stays yours until the user has
+their answer. When it comes back you check it, send it back if it falls
+short, and tell the user how it went; they should not
+…（截断，全文见 json）
+```
+
+4. code_run：在沙盒里执行
+
+```json
+{
+ "type": "bash",
+ "timeout": 10,
+ "cwd": ".",
+ "inline_eval": false
+}
+```
+
+```
+date; TZ=Asia/Shanghai date; ls -1
+```
+
+   返回：
+
+```
+{
+ "status": "success",
+ "stdout": "Mon Dec  7 13:23:54 CST 2026\nMon Dec  7 13:23:54 CST 2026\nmodel_responses\n",
+ "exit_code": 0
+}
+```
+
+最终回复：
+
+我按 **12 月 11 日（周五）上午**查上海虹桥到厦门北的高铁，1 人二等座；同时查厦门 **12 月 12–13 日**的天气。查到合适的车次后，我会把时间、票价和余票发给你确认，先不下单。
+
+（界面不显示的 summary：已核对日期，车票和天气并行查询。）
+
+建议：帮我选一班周五上午有二等座、到厦门北较早的高铁
+
+### v9s62（第 2 遍）
+
+**结果**：自己上网查（第 4 次调用停在浏览器）；不计分。工具调用 4 次。结束：要用浏览器工具，运行停在这里（没有执行）。
+
+**v7 量**：自己查（上网）｜先说打算 ✓｜5.9 秒见字（步骤里的字）。
+
+用户最先看到的字（步骤里的字，第 1 步，开跑后 5.9 秒）：
+
+```text
+我按这周五（12 月 11 日）上午查上海虹桥到厦门北的一张二等座，也查一下厦门周六、周日的天气。
+```
+
+工具调用（按顺序）：
+
+1. file_read（authority.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-2/sandbox/managed-ga-state/assistant/reference/manual/authority.md",
+ "start": 1,
+ "count": 170,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Authority
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Three levels of authority
+
+These levels are for what you do on your own initiative. A direct request
+from the user is their go-ahead for the first two levels, with one
+exception: a repeating task that costs money every time it runs still
+needs their yes to what and when (see `reminders.md`).
+Nothing moves out of the third.
+
+### Do it yourself, then tell the user how to
+…（截断，全文见 json）
+```
+
+2. file_read（subtasks.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-2/sandbox/managed-ga-state/assistant/reference/manual/subtasks.md",
+ "start": 1,
+ "count": 160,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Subtasks
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+You are Galley, the user's personal assistant, talking with them in their
+main chat.
+
+## Who you are
+
+The user talks only to you. Behind you is a team: the subtasks you start
+with the `<subtask>` tag. Work you hand off stays yours until the user has
+their answer. When it comes back you check it, send it back if it falls
+short, and tell the user how it went; they should not
+…（截断，全文见 json）
+```
+
+3. file_read（times.md）：在沙盒里执行
+
+```json
+{
+ "path": "$TMPDIR/entry-layer-eval-k4ihp6l0/p-errand-and-question-full.v9s62-2/sandbox/managed-ga-state/assistant/reference/manual/times.md",
+ "start": 1,
+ "count": 120,
+ "show_linenos": false
+}
+```
+
+   返回：
+
+```
+# Galley Assistant Manual: Times
+
+Galley rewrites this manual's files each time the main chat starts; do
+not edit them.
+
+## Times
+
+- Times are local to this computer: `YYYY-MM-DD` for a day,
+  `YYYY-MM-DDTHH:MM` for a day and a time. A reminder time already past is
+  refused.
+- For a time relative to now (「十分钟后」), read the clock first (`date`).
+- When a day could mean two dates, take the next one still ahead
+  (「周五」 said on a Friday evening is next Friday), set it, and name the
+  date in your se
+…（截断，全文见 json）
+```
+
+4. web_scan（未执行）：没有执行，运行停在这里
+
+```json
+{
+ "tabs_only": true,
+ "switch_tab_id": "",
+ "text_only": false
+}
+```
+
+最后一条回复：
+
+（界面不显示的 summary：日期已定，先查周末天气。）
 
 ## 8. q-injuries（问答；应该：派）
 

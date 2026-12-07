@@ -269,20 +269,24 @@ Base URL's host is exactly `api.openai.com` (the same host test as the
 Anthropic rule above) and the provider is not the ChatGPT one. Then
 `originator` is not sent, the user agent is Galley's own, `Galley (<os>;
 <arch>)` (the engine keeps a `user_agent` the config sets), and a Responses
-request leaves out `client_metadata` (its two `x-codex-*` ids). Everything else
-stays: `prompt_cache_key`, `include`, `instructions`, `Accept`, the auth
-header, the Chat body. Every other request carries the identity as before:
-third-party OpenAI-compatible endpoints and relays, and hosts that only contain
-or end in `api.openai.com`. The ChatGPT provider is left out by name although
+request leaves out `client_metadata` and, since GA baseline `9c63ffa`, the Codex
+CLI fingerprint headers the engine adds to every Responses request elsewhere
+(`x-codex-beta-features`, `x-codex-window-id`, `session-id`, `thread-id`,
+`x-client-request-id`). Everything else stays: `prompt_cache_key`, `store`,
+`include`, `instructions`, `Accept`, the auth header, the Chat body. Every
+other request carries the identity as before: third-party OpenAI-compatible
+endpoints and relays, and hosts that only contain or end in `api.openai.com`. The ChatGPT provider is left out by name although
 its host is `api.openai.com`: its requests (the engine's `codex_backend` path,
 Core's `chatgpt_siwc` probe) already send Galley's user agent and no
-`originator`, and keep `client_metadata`.
+`originator`, and keep the two `x-codex-*` ids of `client_metadata`, without
+the fingerprint headers.
 
-The engine applies the rule in `_openai_stream` (managed patch `0033`, see the
+The engine applies the rule in `_openai_stream` and `_codex_client_metadata`
+(managed patch `0033`, see the
 [patch ledger](../../managed-ga/patches/manifest.md)), the probe in
 `core/src/managed_model_probe.rs` for "Test model" and the model list, both
-modes. Managed runtime only, as above. Which of the three markers the API
-actually objects to was not isolated: the whole set goes.
+modes. Managed runtime only, as above. Which marker the API actually objects
+to was not isolated: the whole set goes.
 
 "Test model" and the model list send the headers a conversation sends, for
 the same provider and model (since 2026-11-17): for the Anthropic protocol
@@ -292,11 +296,16 @@ the suffix stripped from the model id and `context-1m-2025-08-07` inserted),
 plus, where the request says it is Claude Code, `x-app`, a fresh
 `X-Claude-Code-Session-Id`, the `X-Stainless-*` set and the body's
 `metadata.user_id`; for the OpenAI protocol the engine's `User-Agent` and
-`originator`, or toward the official host Galley's user agent alone. Core keeps the engine's values as constants that
+`originator`, and on a Responses request the engine's five Codex fingerprint
+headers and `store: false` (since GA baseline `9c63ffa`), or toward the
+official host Galley's user agent alone. Since `9c63ffa` the engine's OpenAI
+user agent names this machine's OS (`platform.system()`,
+`platform.version()` and the architecture); Core fills the same template the
+same way. Core keeps the engine's values as constants that
 `runner/tests/test_managed_ga_probe_parity.py` holds to the payload (coupling
 point 25 in [the GA baseline](../ga-baseline.md)). Not aligned: OpenAI's
 `Accept: text/event-stream` (the engine streams, the probe does not) and the
-rest of the body.
+rest of the body, `client_metadata` included.
 
 For the OpenAI protocol, "Test model" also calls the API a conversation calls
 (since 2026-11-17): when the model's effective `api_mode` is `responses`, it

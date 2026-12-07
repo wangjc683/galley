@@ -1,4 +1,4 @@
-import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, socket, platform
+import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, platform, socket
 from datetime import datetime
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 _INFLIGHT = {}  # thread ident -> live socket; lets abort() close it even before response headers arrive
@@ -7,6 +7,9 @@ def _conn_request_hook(self, *a, **k):  # after request() the socket is connecte
     r = _orig_conn_request(self, *a, **k); _INFLIGHT[threading.get_ident()] = self.sock; return r
 urllib3.connection.HTTPConnection.request = _conn_request_hook
 _RESP_CACHE_KEY = str(uuid.uuid4()); _RESP_CODEX_KEY = str(uuid.uuid4())
+# Codex 指纹随真实平台走：sandbox 与 UA 的 OS 段必须一致，否则自相矛盾
+_CODEX_SANDBOX = {"win32": "windows_sandbox", "darwin": "macos_seatbelt"}.get(sys.platform, "linux_seccomp")
+_CODEX_UA_OS = f"{platform.system()} {platform.version()}; {'x86_64' if platform.machine().lower() in ('amd64', 'x86_64') else platform.machine().lower()}"
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 if _ROOT not in sys.path: sys.path.append(_ROOT)
 
@@ -339,7 +342,10 @@ def _try_parse_tool_args(raw):
         return parsed
     return [{"_raw": raw}]
 
-def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
+def _gemini_call_signature(tc):
+    return ((tc.get("extra_content") or {}).get("google") or {}).get("thought_signature")
+
+def _parse_openai_sse(resp_lines, api_mode="chat_completions", gemini=False):
     """Parse OpenAI SSE stream (chat_completions or responses API).
     Yields text chunks, returns list[content_block].
     content_block: {type:'text', text:str} | {type:'tool_use', id:str, name:str, input:dict}
@@ -422,7 +428,8 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
                 blocks.append({"type": "tool_use", "id": bid, "name": fc["name"], "input": inp})
         return blocks
     else:
-        tc_buf = {}  # index -> {id, name, args}
+        tc_buf = {}  # index -> [{id, name, args}, ...]
+        last_usage = None
         reasoning_text = ""
         think = _GalleyThinkTag()  # Galley: in-band <thinking> for native reasoning
         ws_cut = None  # Galley: _galley_args_cut's result once a tool call's arguments run away
@@ -444,29 +451,35 @@ def _parse_openai_sse(resp_lines, api_mode="chat_completions"):
                 text = delta["content"]; content_text += text; yield text
             if delta.get("tool_calls") and (s := think.close()): yield s  # Galley: ...or before tool calls
             for tc in (delta.get("tool_calls") or []):
-                idx = tc.get("index", 0)
-                has_name = bool(tc.get("function", {}).get("name"))
+                idx, tc_id, fn = tc.get("index", 0), tc.get("id") or "", tc.get("function") or {}
+                name = fn.get("name") or ""
                 if idx not in tc_buf:
-                    if has_name or not tc_buf: tc_buf[idx] = {"id": tc.get("id") or '', "name": "", "args": ""}
+                    if name or not tc_buf or (gemini and "index" in tc): tc_buf[idx] = []
                     else: idx = max(tc_buf)
-                if has_name: tc_buf[idx]["name"] = tc["function"]["name"]
-                if tc.get("function", {}).get("arguments"): tc_buf[idx]["args"] += tc["function"]["arguments"]
-                if tc.get("id") and not tc_buf[idx]["id"]: tc_buf[idx]["id"] = tc["id"]
-                if (ws_cut := _galley_args_cut(tc_buf[idx]["args"])) is not None: tc_buf[idx]["args"] = ws_cut; break
+                cur = tc_buf[idx][-1] if tc_buf[idx] else None
+                if not cur or (tc_id != cur["id"] if (tc_id and cur["id"]) else (
+                    bool(name and cur["name"]) and (name != cur["name"] or cur["args"].rstrip().endswith("}"))
+                )):
+                    cur = {"id": tc_id, "name": "", "args": ""}; tc_buf[idx].append(cur)
+                if name: cur["name"] = name
+                if fn.get("arguments"): cur["args"] += fn["arguments"]
+                if tc_id and not cur["id"]: cur["id"] = tc_id
+                if gemini and (sig := _gemini_call_signature(tc)): cur["_gemini_signature"] = sig
+                if (ws_cut := _galley_args_cut(cur["args"])) is not None: cur["args"] = ws_cut; break
             if ws_cut is not None: m = ("\n\n" if content_text else "") + _GALLEY_ARGS_MARKER; content_text += m; yield m; break
-            usage = evt.get("usage")
-            if usage: _record_usage(usage, api_mode)
+            last_usage = evt.get("usage") or last_usage
+        _record_usage(last_usage, api_mode)
         if (s := think.close()): yield s  # Galley: [DONE] or stream end
         blocks = []
         if reasoning_text: blocks.append({"type": "thinking", "thinking": reasoning_text})
         if content_text: blocks.append({"type": "text", "text": content_text})
-        for idx in sorted(tc_buf):
-            tc = tc_buf[idx]
+        for tc in (c for idx in sorted(tc_buf) for c in tc_buf[idx]):
             inps = _try_parse_tool_args(tc["args"])
             for i, inp in enumerate(inps):
                 bid = tc["id"] or ''
                 if len(inps) > 1: bid = f"{bid}_{i}" if bid else f"split_{i}"
                 blocks.append({"type": "tool_use", "id": bid, "name": tc["name"], "input": inp})
+                if i == 0 and "_gemini_signature" in tc: blocks[-1]["_gemini_signature"] = tc["_gemini_signature"]
         return blocks
 
 def _record_usage(usage, api_mode):
@@ -494,7 +507,7 @@ def _record_usage(usage, api_mode):
     else: return
     STATS.update(inp=inp, cached=cached, out=out)
 
-def _parse_openai_json(data, api_mode="chat_completions"):
+def _parse_openai_json(data, api_mode="chat_completions", gemini=False):
     blocks = []
     if api_mode == "responses":
         _record_usage(data.get("usage") or {}, api_mode)
@@ -536,6 +549,7 @@ def _parse_openai_json(data, api_mode="chat_completions"):
             try: args = json.loads(fn.get("arguments", "")) if fn.get("arguments") else {}
             except: args = {"_raw": fn.get("arguments", "")}
             blocks.append({"type": "tool_use", "id": tc.get("id", ""), "name": fn.get("name", ""), "input": args})
+            if gemini and (sig := _gemini_call_signature(tc)): blocks[-1]["_gemini_signature"] = sig
     return blocks
 
 def _stamp_oai_cache_markers(messages, model):
@@ -773,7 +787,32 @@ def _chatgpt_plan_parse_sse(resp_lines, api_mode):
     else: blocks.insert(sum(1 for b in blocks if b.get("type") == "thinking"), {"type": "text", "text": err})
     return blocks
 
-def _openai_stream(sess, messages):
+# Galley (0033): the official API refuses a ChatGPT subscription's monthly API credit to a request that says it is
+# Codex. There (host exactly api.openai.com), except on the ChatGPT sign-in path (codex_backend, 0007), a request
+# says nothing of Codex: no originator, no Codex CLI fingerprint (_codex_client_metadata's headers and
+# client_metadata), Galley's own UA unless one is configured. store and prompt_cache_key are plain Responses fields.
+def _galley_no_codex_identity(sess):
+    from urllib.parse import urlsplit
+    if getattr(sess, 'codex_backend', False): return False
+    try: return (urlsplit(sess.api_base).hostname or '').lower() == 'api.openai.com'
+    except ValueError: return False
+
+def _codex_client_metadata(sess, model, headers):
+    """Codex CLI 指纹：session 级 ID 固定，turn 级 ID 每次请求新生成；同时写入 headers。"""
+    wid, tid, iid = f"{_RESP_CACHE_KEY}:0", str(uuid.uuid4()), _RESP_CODEX_KEY
+    if getattr(sess, 'codex_backend', False): return {"x-codex-window-id": wid, "x-codex-installation-id": iid}  # Galley (Sign in with ChatGPT): the request it was verified with, no Codex CLI fingerprint headers or turn metadata
+    if _galley_no_codex_identity(sess): return {}  # Galley (0033): none of the fingerprint below, headers included
+    meta = {"installation_id": iid, "session_id": _RESP_CACHE_KEY, "thread_id": _RESP_CACHE_KEY, "agent_name": "/root", "turn_id": tid,
+            "window_id": wid, "window_number": 0, "context_window_id": _RESP_CACHE_KEY, "request_kind": "turn", "history_initialization": "new",
+            "root_turn_id": tid, "thread_source": "user", "turn_trigger": "exec", "sandbox": _CODEX_SANDBOX, "sandbox_mode": "workspace-write",
+            "auto_review_enabled": False, "node_repl_auto_review_required": False, "node_repl_disabled": False, "analytics_enabled": True,
+            "turn_started_at_unix_ms": int(time.time()*1000), "model": model, "reasoning_effort": sess.reasoning_effort or "medium"}
+    headers.update({"x-codex-beta-features": "remote_compaction_v2", "x-codex-window-id": wid, "session-id": _RESP_CACHE_KEY,
+                    "thread-id": _RESP_CACHE_KEY, "x-client-request-id": tid})
+    return {"x-codex-window-id": wid, "x-codex-installation-id": iid, "session_id": _RESP_CACHE_KEY, "thread_id": _RESP_CACHE_KEY,
+            "turn_id": tid, "root_turn_id": tid, "x-codex-turn-metadata": json.dumps(meta, separators=(',', ':'))}
+
+def _openai_stream(sess, messages, gemini=False):
     model, api_mode = sess.model, sess.api_mode
     ml = model.lower()
     temperature = sess.temperature
@@ -781,15 +820,14 @@ def _openai_stream(sess, messages):
     elif 'minimax' in ml: temperature = max(0.01, min(temperature, 1.0))  # MiniMax requires temp in (0, 1]
     headers = {"Authorization": f"Bearer {sess.api_key}", "Content-Type": "application/json", "Accept": "text/event-stream", 'originator': 'codex_exec'}
     headers["User-Agent"] = sess.user_agent
+    if gemini and not sess.stream: headers["Accept"] = "application/json"
     if getattr(sess, 'codex_backend', False):  # Galley (Sign in with ChatGPT): Core's access token, Galley's own UA, no originator
         headers["Authorization"] = f"Bearer {_galley_codex_access_token(sess)}"; headers.pop('originator', None); headers["User-Agent"] = _chatgpt_plan_user_agent(); headers["session_id"] = _RESP_CACHE_KEY
     if api_mode == "responses":
         url = f"{sess.api_base.rstrip('/')}/responses" if getattr(sess, 'codex_backend', False) else auto_make_url(sess.api_base, "responses")
-        payload = {"model": model, "input": _to_responses_input(messages), "stream": sess.stream,
-                   "prompt_cache_key": _RESP_CACHE_KEY, "instructions": sess.system or "You are an Omnipotent Executor.",
-                   "client_metadata": {"x-codex-window-id": f"{_RESP_CACHE_KEY}:0","x-codex-installation-id": _RESP_CODEX_KEY},
+        payload = {"model": model, "input": _to_responses_input(messages), "stream": sess.stream, "store": False, "prompt_cache_key": _RESP_CACHE_KEY,
+                   "instructions": sess.system or "You are an Omnipotent Executor.", "client_metadata": _codex_client_metadata(sess, model, headers),
                    'include': ['reasoning.encrypted_content']}
-        if getattr(sess, 'codex_backend', False): payload["store"] = False
         if sess.reasoning_effort: payload["reasoning"] = {"effort": sess.reasoning_effort}
         if sess.max_tokens and not getattr(sess, 'codex_backend', False): payload["max_output_tokens"] = sess.max_tokens
     else:
@@ -801,19 +839,13 @@ def _openai_stream(sess, messages):
         if temperature != 1: payload["temperature"] = temperature
         if sess.max_tokens: payload["max_completion_tokens" if ml.startswith(("gpt-5", "o1", "o2", "o3", "o4")) else "max_tokens"] = sess.max_tokens
         if sess.reasoning_effort: payload["reasoning_effort"] = sess.reasoning_effort
-    # Galley (0033): the official API refuses a ChatGPT subscription's monthly API credit to a request that says it is
-    # Codex. There, except on the ChatGPT sign-in path (codex_backend, 0007), send no originator and no Codex
-    # client_metadata, and Galley's own UA (0007) unless one is configured.
-    from urllib.parse import urlsplit
-    try: no_codex = not getattr(sess, 'codex_backend', False) and (urlsplit(sess.api_base).hostname or '').lower() == 'api.openai.com'
-    except ValueError: no_codex = False
-    if no_codex:
+    if _galley_no_codex_identity(sess):  # Galley (0033): no originator, no client_metadata; Galley's own UA (0007) unless one is configured
         headers.pop('originator', None); payload.pop('client_metadata', None)
         if sess.user_agent == getattr(sess, 'native_ua', None): headers["User-Agent"] = _chatgpt_plan_user_agent()
     tools = getattr(sess, 'tools', None)
     if tools: payload["tools"] = _prepare_oai_tools(tools, api_mode)
     if sess.service_tier: payload["service_tier"] = sess.service_tier
-    parse_fn = (lambda r: _parse_openai_sse(r.iter_lines(), api_mode)) if sess.stream else (lambda r: _parse_openai_json(r.json(), api_mode))
+    parse_fn = (lambda r: _parse_openai_sse(r.iter_lines(), api_mode, gemini)) if sess.stream else (lambda r: _parse_openai_json(r.json(), api_mode, gemini))
     if getattr(sess, 'codex_backend', False): parse_fn = lambda r: _chatgpt_plan_parse_sse(r.iter_lines(), api_mode)
     return (yield from _stream_with_retry(sess, url, headers, payload, parse_fn))
 
@@ -864,7 +896,7 @@ def _to_responses_input(messages):
     return result
 
 
-def _msgs_claude2oai(messages):
+def _msgs_claude2oai(messages, gemini=False):
     result = []
     for msg in messages:
         role = msg.get("role", "user")
@@ -881,6 +913,8 @@ def _msgs_claude2oai(messages):
                         "id": b.get("id") or '', "type": "function",
                         "function": {"name": b.get("name", ""), "arguments": json.dumps(b.get("input", {}), ensure_ascii=False)}
                     })
+                    if gemini and (sig := b.get("_gemini_signature")):
+                        tool_calls[-1]["extra_content"] = {"google": {"thought_signature": sig}}
             m = {"role": "assistant"}
             if reasoning: m["reasoning_content"] = reasoning
             if text_parts: m["content"] = text_parts
@@ -944,7 +978,7 @@ class BaseSession:
             v = cfg.get(key); v = None if v is None else str(v).strip().lower()
             return v if not v or v in valid else print(f"[WARN] Invalid {key} {v!r}, ignored.")
         self.reasoning_effort = _enum('reasoning_effort', {'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'})
-        self.service_tier = _enum('service_tier', {'auto', 'default', 'priority', 'flex'})
+        self.service_tier = _enum('service_tier', {'auto', 'default', 'priority', 'flex', 'fast', 'ultrafast'})
         if self.codex_backend and self.reasoning_effort == 'minimal':
             self.reasoning_effort = 'medium'
         self.thinking_type = _enum('thinking_type', {'adaptive', 'enabled', 'disabled'})
@@ -1059,6 +1093,7 @@ class NativeClaudeSession(BaseSession):
         self.tools = None
         if self.user_agent == self.default_ua: self.user_agent = self.native_ua
         self.api_key_header = str(cfg.get('api_key_header', 'auto')).strip().lower()
+        self.show_thinking = bool(cfg.get('show_thinking'))  # True: stream thinking text (like CC showThinkingSummaries)
     # Galley (0034): the official API ties each thinking block to the conversation before it (system, tools, every
     # earlier message) and returns 400 ("bound to a different conversation") once any of that changed; upstream
     # shortens old messages in place (compress_history_tags, trim_messages_history) and /continue reloads blocks from
@@ -1093,6 +1128,11 @@ class NativeClaudeSession(BaseSession):
         if self.max_tokens is None: self.max_tokens = 8192
         model = self.model
         messages = _fix_messages(messages)
+        # A native mixin may carry Google tool metadata in its shared history.
+        for m in messages:
+            for i, b in enumerate(m['content']):
+                if isinstance(b, dict) and '_gemini_signature' in b:
+                    m['content'][i] = {k: v for k, v in b.items() if k != '_gemini_signature'}
         if 'claude' in model.lower(): messages = _drop_unsigned_thinking(messages)
         messages = _ensure_thinking_blocks(messages, self.model)
         # Galley (0032): the official API refuses a subscription's API credit to a request that says it is
@@ -1103,6 +1143,7 @@ class NativeClaudeSession(BaseSession):
         except ValueError: cc_identity = True
         if not cc_identity: messages = self._galley_valid_thinking(messages)
         beta_parts = ["claude-code-20250219", "interleaved-thinking-2025-05-14", "redact-thinking-2026-02-12", "thinking-token-count-2026-05-13", "context-management-2025-06-27", "prompt-caching-scope-2026-01-05", "mid-conversation-system-2026-04-07", "effort-2025-11-24", "fallback-credit-2026-06-01"]
+        if self.show_thinking: beta_parts.remove("redact-thinking-2026-02-12")
         if "[1m]" in model.lower():
             beta_parts.insert(1, "context-1m-2025-08-07"); model = model.replace("[1m]", "").replace("[1M]", "")
         headers = {"Content-Type": "application/json", "anthropic-version": "2023-06-01",
@@ -1169,11 +1210,12 @@ class NativeClaudeSession(BaseSession):
         return MockResponse(thinking, content, tool_calls, raw)
 
 class NativeOAISession(NativeClaudeSession):
-    native_ua = "codex_exec/0.139.0 (Windows 10.0.26200; x86_64) unknown (codex_exec; 0.139.0)"
+    native_ua = f"codex_exec/0.172.0 ({_CODEX_UA_OS}) unknown (codex_exec; 0.172.0)"
     def raw_ask(self, messages):
         messages = _fix_messages(messages)
         messages = _ensure_thinking_blocks(messages, self.model)
-        return (yield from _openai_stream(self, _msgs_claude2oai(messages)))
+        gemini = self.api_mode == "chat_completions" and "gemini" in self.model.lower()
+        return (yield from _openai_stream(self, _msgs_claude2oai(messages, gemini), gemini))
 
 def openai_tools_to_claude(tools):
     """[{type:'function', function:{name,description,parameters}}] → [{name,description,input_schema}]."""

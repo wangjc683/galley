@@ -1,0 +1,14 @@
+diff --git a/ga.py b/ga.py
+--- a/ga.py
++++ b/ga.py
+@@ -326,0 +327,7 @@ def consume_file(dr, file):
++# Galley (0037): a final reply may end in a tag of Galley's own, which Core reads from it and the prompts ask for:
++# <no-reply/> (a wake with nothing to say; Core takes any no-reply tag, any case), <subtask ...>...</subtask> (the main
++# chat handing work off), <next-suggestion>...</next-suggestion> (the composer's suggestion, closing every final reply in
++# a Galley session). Upstream 5d17ade retries a no-tool reply ending in '>' and asks for prose instead of the tag; not
++# for these. A reply with DSML near its end, or ending in any other tag, retries as upstream.
++_GALLEY_REPLY_END_TAG = re.compile(r'(?:(?i:<\s*/?\s*no-reply\s*/?\s*>)|<subtask(?:\s[^>]*)?>[\s\S]*?</subtask>|<next-suggestion>[\s\S]*?</next-suggestion>)\s*\Z')
++
+@@ -530 +537 @@ class GenericAgentHandler(BaseHandler):
+-        if 'DSML' in tail or tail.endswith('>'):
++        if 'DSML' in tail or (tail.endswith('>') and not _GALLEY_REPLY_END_TAG.search(content)):  # Galley (0037)

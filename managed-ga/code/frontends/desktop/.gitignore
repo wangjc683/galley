@@ -1,4 +1,8 @@
-# Desktop is maintained separately. Local files are not part of this repository.
 /*
 !/.gitignore
-!/README.md
+!/chat-view.js
+!/chat.css
+!/sidebar.js
+!/sidebar.css
+!/SIDEBAR.md
+!/remote_hub.py

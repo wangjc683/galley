@@ -152,10 +152,10 @@ async fn test_model(
             }
         }
         InferenceApi::Responses => {
-            let req = client
-                .post(&endpoint)
-                .json(&openai_responses_probe_payload(&model));
-            send_model_test(apply_probe_headers(req, &input, &secret, false, None)).await?
+            send_model_test(responses_probe_request(
+                &client, &endpoint, &input, &secret, &model,
+            )?)
+            .await?
         }
     };
     if !status.is_success() {
@@ -292,14 +292,15 @@ async fn resolve_api_key_ref(input: &ManagedModelProbeInput) -> Result<String> {
 // `runner/tests/test_managed_ga_probe_parity.py` reads these constants back
 // and compares them with the payload's `llmcore.py`: when a baseline upgrade
 // changes the engine's values that test goes red, and the fix is here.
-// Mirrored: the headers below and, on an Anthropic-protocol request that
-// says it is Claude Code, the body's `metadata.user_id`. Not mirrored:
-// OpenAI's `Accept: text/event-stream` (the engine streams, the probe does
-// not), the rest of the body (system prompt, thinking and effort,
-// `cache_control`, passthrough's Claude Code system prompt; a Responses
-// body carries only the minimum, see `openai_responses_probe_payload`).
-// Galley's model config never sets the engine's `user_agent`, so the engine
-// sends its class defaults below.
+// Mirrored: the headers below, on an Anthropic-protocol request that says
+// it is Claude Code the body's `metadata.user_id`, and on a Responses
+// request the body's `store`. Not mirrored: OpenAI's `Accept:
+// text/event-stream` (the engine streams, the probe does not), the rest of
+// the body (system prompt, thinking and effort, `cache_control`,
+// passthrough's Claude Code system prompt; a Responses body carries only
+// the minimum, see `openai_responses_probe_payload`, so not the engine's
+// `client_metadata` either). Galley's model config never sets the engine's
+// `user_agent`, so the engine sends its class defaults below.
 
 /// `NativeClaudeSession.native_ua`: the user agent of an Anthropic-protocol
 /// engine request that says it is Claude Code.
@@ -308,9 +309,32 @@ const ENGINE_CLAUDE_USER_AGENT: &str = "claude-cli/2.1.280 (native, cli)";
 /// `NativeOAISession.native_ua`: the user agent of an OpenAI-protocol engine
 /// request that says it is Codex (`_openai_stream` sends the session's
 /// `user_agent`, which `NativeClaudeSession.__init__` sets to the class's
-/// `native_ua`).
-const ENGINE_OPENAI_USER_AGENT: &str =
-    "codex_exec/0.139.0 (Windows 10.0.26200; x86_64) unknown (codex_exec; 0.139.0)";
+/// `native_ua`). The engine's is an f-string that puts `_CODEX_UA_OS`, the
+/// machine it runs on, where this has [`ENGINE_OPENAI_USER_AGENT_OS`];
+/// [`engine_openai_user_agent`] fills it in the same way.
+const ENGINE_OPENAI_USER_AGENT: &str = "codex_exec/0.172.0 ({os}) unknown (codex_exec; 0.172.0)";
+
+/// Where [`ENGINE_OPENAI_USER_AGENT`] takes [`engine_codex_ua_os`].
+const ENGINE_OPENAI_USER_AGENT_OS: &str = "{os}";
+
+/// The fixed header `_codex_client_metadata` adds to a Responses request
+/// that says it is Codex.
+const ENGINE_CODEX_HEADERS: [(&str, &str); 1] = [("x-codex-beta-features", "remote_compaction_v2")];
+
+/// The headers `_codex_client_metadata` sets to the engine's cache key
+/// (`_RESP_CACHE_KEY`, one `str(uuid.uuid4())` per engine process).
+const ENGINE_CODEX_SESSION_HEADERS: [&str; 2] = ["session-id", "thread-id"];
+
+/// The header `_codex_client_metadata` sets to the cache key and `:0`.
+const ENGINE_CODEX_WINDOW_HEADER: &str = "x-codex-window-id";
+
+/// The header `_codex_client_metadata` sets to a fresh `str(uuid.uuid4())`
+/// on every request (the turn id).
+const ENGINE_CODEX_REQUEST_ID_HEADER: &str = "x-client-request-id";
+
+/// `_openai_stream`'s `store` on every Responses request, the ChatGPT
+/// sign-in one and the official host's included.
+const ENGINE_RESPONSES_STORE: bool = false;
 
 /// `_openai_stream`'s `originator` header, sent when the request says it is
 /// Codex.
@@ -408,6 +432,139 @@ fn sends_claude_code_identity(input: &ManagedModelProbeInput) -> bool {
 /// `chatgpt_siwc`, which sends Galley's own headers.
 fn sends_codex_identity(input: &ManagedModelProbeInput) -> bool {
     !is_official_host(&input.api_base, OFFICIAL_OPENAI_HOST)
+}
+
+/// [`ENGINE_OPENAI_USER_AGENT`] for the machine Core runs on, which is the
+/// one the engine runs on: what the engine's `native_ua` is there.
+fn engine_openai_user_agent() -> String {
+    ENGINE_OPENAI_USER_AGENT.replace(ENGINE_OPENAI_USER_AGENT_OS, &engine_codex_ua_os())
+}
+
+/// The engine's `_CODEX_UA_OS`: `f"{platform.system()} {platform.version()};
+/// {arch}"`, `arch` being `x86_64` when `platform.machine()` lowercased is
+/// `amd64` or `x86_64`, and that lowercased otherwise. The three come from
+/// [`platform_uname`].
+fn engine_codex_ua_os() -> String {
+    let (system, version, machine) = platform_uname();
+    format!("{system} {version}; {}", codex_ua_arch(&machine))
+}
+
+/// `_CODEX_UA_OS`'s architecture: `x86_64` for `amd64` / `x86_64` in any
+/// case, anything else lowercased.
+fn codex_ua_arch(machine: &str) -> String {
+    let machine = machine.to_lowercase();
+    if machine == "amd64" || machine == "x86_64" {
+        "x86_64".to_string()
+    } else {
+        machine
+    }
+}
+
+/// `platform.system()`, `platform.version()` and `platform.machine()` as the
+/// bundled Python (3.11) answers them in the engine, a child process of Core
+/// with Core's environment. macOS and Linux: `os.uname()`'s sysname, version
+/// and machine, read here from the same `uname`. An empty string where the
+/// call fails, as Python leaves it.
+#[cfg(unix)]
+fn platform_uname() -> (String, String, String) {
+    // SAFETY: an all-zero `utsname` is a valid value of the C struct.
+    let mut name: libc::utsname = unsafe { std::mem::zeroed() };
+    // SAFETY: `uname` writes only into the struct it is given.
+    if unsafe { libc::uname(&mut name) } != 0 {
+        return Default::default();
+    }
+    let field = |raw: &[libc::c_char]| {
+        // SAFETY: `uname` fills each field with a NUL-terminated string.
+        unsafe { std::ffi::CStr::from_ptr(raw.as_ptr()) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    (
+        field(&name.sysname),
+        field(&name.version),
+        field(&name.machine),
+    )
+}
+
+/// Windows: `Windows`; `<major>.<minor>.<build>`, Windows' own version (what
+/// Python reads from `ver`, or `sys.getwindowsversion()` when that fails),
+/// here from `RtlGetVersion`, which no compatibility manifest changes; and
+/// `PROCESSOR_ARCHITEW6432`, or `PROCESSOR_ARCHITECTURE` when that is unset
+/// or empty (`AMD64` on x64).
+#[cfg(windows)]
+fn platform_uname() -> (String, String, String) {
+    use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    // SAFETY: an all-zero `OSVERSIONINFOW` is a valid value of the C struct.
+    let mut info: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
+    info.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
+    // SAFETY: `RtlGetVersion` fills the struct whose size it is told and
+    // returns STATUS_SUCCESS (0).
+    let version = if unsafe { RtlGetVersion(&mut info) } == 0 {
+        format!(
+            "{}.{}.{}",
+            info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber
+        )
+    } else {
+        String::new()
+    };
+    let machine = ["PROCESSOR_ARCHITEW6432", "PROCESSOR_ARCHITECTURE"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        .unwrap_or_default();
+    ("Windows".to_string(), version, machine)
+}
+
+/// Elsewhere (Core is built for macOS, Windows and Linux only): nothing.
+#[cfg(not(any(unix, windows)))]
+fn platform_uname() -> (String, String, String) {
+    Default::default()
+}
+
+/// The Codex CLI fingerprint headers the engine adds to a Responses request
+/// that says it is Codex (`_codex_client_metadata`, upstream `c756c46`): the
+/// fixed [`ENGINE_CODEX_HEADERS`], a fresh cache key (as a new engine
+/// process has) in [`ENGINE_CODEX_SESSION_HEADERS`] and, with `:0`, in
+/// [`ENGINE_CODEX_WINDOW_HEADER`], and a fresh request id. None toward the
+/// official API ([`sends_codex_identity`], managed patch `0033`). Chat
+/// Completions requests carry none of them, in the engine as here.
+fn apply_codex_responses_headers(
+    req: reqwest::RequestBuilder,
+    input: &ManagedModelProbeInput,
+) -> Result<reqwest::RequestBuilder> {
+    if !sends_codex_identity(input) {
+        return Ok(req);
+    }
+    let cache_key = uuid_hyphenated(&random_uuid_v4()?);
+    let mut req = req;
+    for (name, value) in ENGINE_CODEX_HEADERS {
+        req = req.header(name, value);
+    }
+    for name in ENGINE_CODEX_SESSION_HEADERS {
+        req = req.header(name, &cache_key);
+    }
+    Ok(req
+        .header(ENGINE_CODEX_WINDOW_HEADER, format!("{cache_key}:0"))
+        .header(
+            ENGINE_CODEX_REQUEST_ID_HEADER,
+            uuid_hyphenated(&random_uuid_v4()?),
+        ))
+}
+
+/// The Responses "Test model" request: the body, the headers every OpenAI
+/// probe sends, and the engine's Responses-only Codex headers.
+fn responses_probe_request(
+    client: &reqwest::Client,
+    endpoint: &str,
+    input: &ManagedModelProbeInput,
+    secret: &str,
+    model: &str,
+) -> Result<reqwest::RequestBuilder> {
+    let req = client
+        .post(endpoint)
+        .json(&openai_responses_probe_payload(model));
+    apply_codex_responses_headers(apply_probe_headers(req, input, secret, false, None), input)
 }
 
 /// The Claude Code session of an Anthropic-protocol probe that says it is
@@ -532,7 +689,7 @@ fn apply_probe_headers(
 ) -> reqwest::RequestBuilder {
     match input.protocol {
         ManagedModelProtocol::Openai if sends_codex_identity(input) => req
-            .header("user-agent", ENGINE_OPENAI_USER_AGENT)
+            .header("user-agent", engine_openai_user_agent())
             .header("originator", ENGINE_OPENAI_ORIGINATOR)
             .bearer_auth(secret),
         // Managed patch `0033`.
@@ -817,9 +974,12 @@ const RESPONSES_PROBE_MAX_OUTPUT_TOKENS: u32 = 16;
 /// The OpenAI Responses "Test model" body, the minimum the engine's
 /// Responses request has: `input` is what the engine's
 /// `_to_responses_input` makes of one `{"role": "user", "content": "ping"}`,
-/// and the tool is the Chat one as `_prepare_oai_tools(tools, "responses")`
-/// writes it (the `function` fields lifted beside `type`). No `reasoning`,
-/// `instructions`, `prompt_cache_key`, `client_metadata` or `include`.
+/// the tool is the Chat one as `_prepare_oai_tools(tools, "responses")`
+/// writes it (the `function` fields lifted beside `type`), and `store` is
+/// the engine's ([`ENGINE_RESPONSES_STORE`]: an endpoint that takes only
+/// `store: false` takes the probe as it takes a conversation, and the probe
+/// leaves nothing stored). No `reasoning`, `instructions`,
+/// `prompt_cache_key`, `client_metadata` or `include`.
 fn openai_responses_probe_payload(model: &str) -> Value {
     serde_json::json!({
         "model": model,
@@ -846,7 +1006,8 @@ fn openai_responses_probe_payload(model: &str) -> Value {
                 }
             }
         ],
-        "max_output_tokens": RESPONSES_PROBE_MAX_OUTPUT_TOKENS
+        "max_output_tokens": RESPONSES_PROBE_MAX_OUTPUT_TOKENS,
+        "store": ENGINE_RESPONSES_STORE
     })
 }
 
@@ -1591,7 +1752,7 @@ mod tests {
     fn openai_probe_off_the_official_host_sends_the_engines_codex_headers() {
         let expected = sorted_headers(
             [
-                ("user-agent", ENGINE_OPENAI_USER_AGENT.to_string()),
+                ("user-agent", engine_openai_user_agent()),
                 ("originator", ENGINE_OPENAI_ORIGINATOR.to_string()),
             ],
             RELAY_KEY,
@@ -1859,7 +2020,8 @@ mod tests {
                     "description": "Connectivity probe tool. Never invoked.",
                     "parameters": {"type": "object", "properties": {}}
                 }],
-                "max_output_tokens": 16
+                "max_output_tokens": 16,
+                "store": false
             })
         );
         // The tool is the Chat one with its `function` fields lifted, as
@@ -1921,6 +2083,168 @@ mod tests {
                 }],
                 "max_tokens": 1
             })
+        );
+    }
+
+    #[test]
+    fn the_codex_user_agent_is_the_engines_template_filled_for_this_machine() {
+        let os = engine_codex_ua_os();
+        assert_eq!(
+            engine_openai_user_agent(),
+            format!("codex_exec/0.172.0 ({os}) unknown (codex_exec; 0.172.0)")
+        );
+        assert!(!engine_openai_user_agent().contains(ENGINE_OPENAI_USER_AGENT_OS));
+        for (machine, arch) in [
+            ("AMD64", "x86_64"),
+            ("amd64", "x86_64"),
+            ("x86_64", "x86_64"),
+            ("X86_64", "x86_64"),
+            ("arm64", "arm64"),
+            ("ARM64", "arm64"),
+            ("aarch64", "aarch64"),
+            ("x86", "x86"),
+            ("", ""),
+        ] {
+            assert_eq!(codex_ua_arch(machine), arch, "{machine}");
+        }
+    }
+
+    /// What Python's `platform` reads on macOS and Linux is `uname`; the
+    /// `uname` command prints the same fields.
+    #[cfg(unix)]
+    #[test]
+    fn the_codex_user_agent_os_is_what_uname_says() {
+        let uname = |flag: &str| {
+            let out = std::process::Command::new("uname")
+                .arg(flag)
+                .output()
+                .expect("uname runs");
+            String::from_utf8(out.stdout)
+                .expect("UTF-8")
+                .trim_end_matches('\n')
+                .to_string()
+        };
+        let expected = format!(
+            "{} {}; {}",
+            uname("-s"),
+            uname("-v"),
+            codex_ua_arch(&uname("-m"))
+        );
+        assert_eq!(engine_codex_ua_os(), expected);
+    }
+
+    /// Python's `platform.version()` on Windows is `ver`'s version, cut to
+    /// three parts.
+    #[cfg(windows)]
+    #[test]
+    fn the_codex_user_agent_os_is_what_ver_says() {
+        let out = std::process::Command::new("cmd")
+            .args(["/c", "ver"])
+            .output()
+            .expect("ver runs");
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let inside = text
+            .split('[')
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .expect("ver prints [... version]");
+        let version = inside
+            .rsplit(' ')
+            .next()
+            .expect("a version")
+            .split('.')
+            .take(3)
+            .map(|part| part.parse::<u32>().expect("a number").to_string())
+            .collect::<Vec<_>>()
+            .join(".");
+        let (system, found, _) = platform_uname();
+        assert_eq!(system, "Windows");
+        assert_eq!(found, version, "{text}");
+        assert!(engine_codex_ua_os().starts_with(&format!("Windows {version}; ")));
+    }
+
+    /// The headers of the Responses "Test model" request, built as
+    /// `test_model` builds it, without the body's `content-type`.
+    fn responses_probe_headers(input: &ManagedModelProbeInput) -> Vec<(String, String)> {
+        let client = reqwest::Client::new();
+        let req = responses_probe_request(
+            &client,
+            "https://probe.invalid/v1/responses",
+            input,
+            RELAY_KEY,
+            "gpt-test",
+        )
+        .expect("random bytes");
+        header_list(req)
+            .into_iter()
+            .filter(|(name, _)| name != "content-type")
+            .collect()
+    }
+
+    fn is_uuid_v4(value: &str) -> bool {
+        let parts: Vec<&str> = value.split('-').collect();
+        parts.iter().map(|part| part.len()).collect::<Vec<_>>() == [8, 4, 4, 4, 12]
+            && value
+                .chars()
+                .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c))
+            && parts[2].starts_with('4')
+    }
+
+    #[test]
+    fn a_responses_probe_off_the_official_host_carries_the_engines_codex_fingerprint_headers() {
+        let input = openai_input(
+            "https://relay.example/v1",
+            Some(serde_json::json!({"api_mode": "responses"})),
+        );
+        let headers = responses_probe_headers(&input);
+        let key = header(&headers, "session-id")
+            .expect("session-id")
+            .to_string();
+        let request_id = header(&headers, ENGINE_CODEX_REQUEST_ID_HEADER)
+            .expect("x-client-request-id")
+            .to_string();
+        assert!(is_uuid_v4(&key), "{key}");
+        assert!(is_uuid_v4(&request_id), "{request_id}");
+        assert_ne!(key, request_id);
+        let expected = sorted_headers(
+            [
+                ("user-agent", engine_openai_user_agent()),
+                ("originator", ENGINE_OPENAI_ORIGINATOR.to_string()),
+                ("x-codex-beta-features", "remote_compaction_v2".to_string()),
+                ("session-id", key.clone()),
+                ("thread-id", key.clone()),
+                ("x-codex-window-id", format!("{key}:0")),
+                ("x-client-request-id", request_id),
+            ],
+            RELAY_KEY,
+        );
+        assert_eq!(headers, expected);
+        // Fresh for every probe, as for every engine process and request.
+        let again = responses_probe_headers(&input);
+        assert_ne!(header(&again, "session-id"), Some(key.as_str()));
+        // Chat Completions requests carry none of them, in the engine as here.
+        let chat = probe_headers(&openai_input("https://relay.example/v1", None), RELAY_KEY);
+        for name in [
+            "x-codex-beta-features",
+            "session-id",
+            "thread-id",
+            "x-codex-window-id",
+            "x-client-request-id",
+        ] {
+            assert_eq!(header(&chat, name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_responses_probe_toward_the_official_api_carries_no_codex_fingerprint() {
+        let input = openai_input(
+            "https://api.openai.com/v1",
+            Some(serde_json::json!({"api_mode": "responses"})),
+        );
+        // Managed patch `0033`: what a Chat model test sends, nothing more.
+        assert_eq!(
+            responses_probe_headers(&input),
+            probe_headers(&openai_input("https://api.openai.com/v1", None), RELAY_KEY)
         );
     }
 }
