@@ -1,6 +1,6 @@
 # 「测试模型」与「读取模型列表」改走一次性内核进程
 
-Status: needs-dogfood（2026-12-07 快进合入 `79437454`、`a2af06ab`。主会话验收：逐块读过 `runner/managed_model_probe.py`、`core/src/managed_model_probe/engine.rs` 与缩小后的 `managed_model_probe.rs`；用新入口对官方 OpenAI 那条真跑测试与列表，结果与代理报告一致（上限 16、实用 16 个输出 token，列表 100 个）；pytest、mypy、ruff、vitest、Core 探针单测都过。还剩：dev 代验；JC 验贴密钥后自动测试的等待与 Windows；JC 未裁：列表并进内核进程的默认、`modelTestCostHint` 新文案）
+Status: needs-dogfood（2026-12-07 快进合入 `79437454`、`a2af06ab`。主会话验收：逐块读过 `runner/managed_model_probe.py`、`core/src/managed_model_probe/engine.rs` 与缩小后的 `managed_model_probe.rs`；用新入口对官方 OpenAI 那条真跑测试与列表，结果与代理报告一致（上限 16、实用 16 个输出 token，列表 100 个）；pytest、mypy、ruff、vitest、Core 探针单测都过。dev 代验已过（见 Comments「主会话 dev 代验」）。还剩：JC 验贴密钥后自动测试的等待与 Windows；JC 未裁：列表并进内核进程的默认、`modelTestCostHint` 新文案）
 
 ## 背景
 
@@ -235,3 +235,19 @@ Core 里照抄内核请求的常量、按平台算 UA 的代码和对齐测试�
 - 官方 Anthropic 的 claude-opus-5-5 对 `thinking.type` 的 `enabled` 和 `disabled` 都回 HTTP 400（只收 `adaptive`）。旧探针不带思考，测不出这种配置错，新的能。没查 Galley 的预设或用户模型里有没有给这个模型设 `enabled` / `disabled` 的。
 - `docs/ga-baseline.md` 里 9c63ffa 那轮升级记录和 2.1.280 那条（两处带日期的历史段落）还提到 Core 的探针，按「devlog 不往前修」留着；现行规则已在耦合点 18、25。
 - `galley-relay` 的 `fetch_update` 弃用警告是原有的，不在本票。
+
+### 主会话 dev 代验（2026-12-07）
+
+在 `pnpm --dir gui tauri dev` 里点真窗口，时间取 Core 日志的 `[perf] core.managed_model_probe` 行（经 Tauri 命令整条走，含起进程与导入约 270 毫秒；每个只测一次）：
+
+| 步骤 | 结果 |
+|---|---|
+| 「我的模型」五个用 API key 的模型各点一次「测试模型」 | 官方 OpenAI 3966 ms、中转 6391 ms、官方 Anthropic 2317 ms、Anthropic 兼容甲 991 ms，都是「模型可用」；Anthropic 兼容乙出「401 未授权」，与代理报告、旧探针一致（这条的密钥可能已失效） |
+| 展开服务商卡片读模型列表 | 官方 OpenAI 100 个、官方 Anthropic 14 个、中转 20 个；ChatGPT 8 个（仍走 `chatgpt_siwc`）；两个 Anthropic 兼容服务商显示「连接成功，但没有返回模型列表」，直接跑入口看到一个回 404、一个回 200 但正文是鉴权失败，GUI 的 `isSoftModelListFailure` 本来就这样画，地址与旧探针相同 |
+| 已有服务商的「手动添加」，保存前点「测试模型」 | 不存在的模型名出「连接失败：模型测试失败（HTTP 400: …）」，服务商原文在括号里；换成存在的模型名出「模型可用 · 1033 ms」；没点「添加模型」 |
+| 新增服务商表单填一个假密钥，保存前点「测试模型」 | 「401 未授权：API Key 不正确，或无权访问此模型。」；这家的模型列表不要鉴权，填假密钥也读到了；关掉表单没保存 |
+| 文件 | 测试开始后 `managed-ga-state` 只多了微信渠道的 `token.json` 与一个 `agent_id` 为 `galley-wechat` 的 `model_responses` 锁，都不是本票的进程；`managed-ga/code` 下没有 `__pycache__` |
+
+中转那条比旧探针（1.7–2.7 秒）慢得多：内核按模型的推理强度发请求，推理模型要先想再答，这正是「测试就是真实请求」的代价，交 JC 在「等待能不能接受」一步里判。
+
+代验途中合成按键把 Command 修饰位留在了按下状态，后面输入的字符变成快捷键：命令面板被打开一次（已关），对话字号偏好被 ⌘− 降了两档；按 WAL 里的旧值（`"standard"`）用 ⌘0 改回，库里其余没有新写入。
