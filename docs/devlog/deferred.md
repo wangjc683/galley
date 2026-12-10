@@ -724,7 +724,7 @@
 
 ## Ollama / 本地端点预设（Settings → Models 预设表）
 
-- **状态**：暂存（2026-08-31 无鉴权 Provider 落地时 JC 裁决本轮不加；2026-10-01「自定义」卡上线后降为纯便利项）
+- **状态**：暂存（2026-08-31 无鉴权 Provider 落地时 JC 裁决本轮不加；2026-10-01「自定义」卡上线后降为纯便利项；2026-12-10 galley#37 要接本地网关 Magpie，算一次信号，JC 选只回帖说明「自定义」接法、不加卡，见本台账「Magpie 接管 Galley 的模型配置」）
 - **提出**：2026-08-31，[无鉴权 Provider](./2026-08-31-no-auth-provider-empty-apikey.md) 的连带候选——预设表至今没有任何本地条目。
 - **启动信号**：本地端点用户反馈「配置 Ollama 要摸索」（自定义卡之后仍有）；或社区再出现 ollama / 本地模型相关 issue。
 - **背景**：无鉴权能力（`authKind: "none"`、key 可留空）已落地。2026-10-01 起（[自定义入口](./2026-10-01-custom-provider-entry.md)，galley#32）本地服务走「自定义」：选 OpenAI 兼容、填 `http://localhost:11434/v1`、key 留空、模型从列表选，显示名称自动取 `localhost:11434`。具名预设省下的只是一次地址输入。
@@ -1648,3 +1648,24 @@
   - 修的同时在 notes 里说明；对外补一句「只填你信任的地址」是另一个便宜的缓解，当时一并没做。
   - 内置与外置运行时相同，引擎进程零变化。
 - **关联**：票 `.scratch/update-proxy/issues/03-downgrade-through-the-prefix.md`；[更新连得上：跟系统代理 + 加速地址](./2026-11-19-update-proxy.md)「安全」一节的当日更正。
+
+---
+
+## Magpie 接管 Galley 的模型配置（galley#37）
+
+- **状态**：暂缓（2026-12-10，JC 选只回帖：说明「自定义」接法和 Magpie 路由组的切换法，不改代码；下面的导入链接若做，Magpie 那边的适配器由谁写，JC 未定）。
+- **提出**：2026-12-10，[galley#37](https://github.com/wangjc683/galley/issues/37)：希望 Magpie（本地多服务商网关，默认 `127.0.0.1:3425`）像接管 Codex、dsh 那样一键配好 Galley 的服务商和模型，之后在 Magpie 里切换。提的人也提了 #26。
+- **启动信号**：Magpie 维护者表态愿意给 Galley 加一行；或出现第二个要这个的用户。
+- **背景**：Magpie 按对方怎么存配置分三类接（读的是它 main 分支的 `internal/agent/`）：一、改对方的配置文件（Codex、Claude Code；dsh 实时读 `~/.dsh/profiles/<name>/cordis.patch.yml`）；二、调对方的本地 REST 接口（Alma，`localhost:23001`）；三、配置存在数据库里、密钥加密的应用，只出一个导入链接，由用户在对方应用里确认（Cindy、Cherry Studio）。Galley 属于第三类：模型存 SQLite，密钥 AES-GCM 加密后也在库里（`core/src/credential_store.rs`），`managed-models.json` 是生成物、不带密钥；第二类要 Core 监听端口，宪法 Rule 2 排除。Magpie 支持列表里的一行靠给它提 PR 加（它的集成文档；插件文档又说 JS 插件能加，两页矛盾）。
+- **方案**：导入链接 `galley://provider/import?…`，与 Cindy 同款。Magpie 那一行点一下，Galley 打开设置，「自定义」服务商已经填好（地址、Key `magpie-galley`），用户确认后读模型列表。
+- **实施要点**：
+  - Tauri deep-link 插件；macOS 与 Windows 注册 scheme，Windows 安装器要真机验。
+  - 只收回环地址（`127.0.0.1` / `localhost`），防网页诱导用户加一个恶意端点；必须有确认框，链接本身不写库。
+  - 离开 Magpie 的 Go 适配器，这条链接毫无用处；而且做不到「在 Magpie 里切换」。切换今天靠 Magpie 路由组：Galley 里选一次 `group/<id>`，之后在 Magpie 里换组里的成员。
+  - 只动内置的模型配置；外置用的是外置 GA 自己的 `mykey.py`，Galley 不写（Rule 1），外置零变化。
+- **没选的**：
+  - Magpie 预设卡（地址与 Key 预填，几十行，形状同「Ollama / 本地端点预设」）：这次一并不加。
+  - 文件契约（dsh 同款：Galley 读一个外部可写的文件，建服务商、设默认模型）：唯一能真正「在 Magpie 里切换」的路。但要多一份永久的公开契约，要定设置页与文件谁说了算、断开后怎么还原，碰到 Rule 5 的边界，与「Less harness. More model.」冲突，主会话不推荐。
+  - Alma 式本地接口：违反 Rule 2。
+- **待定**：给 Magpie 提 PR，还是只写好规格请对方做（对外动作，JC 未定）。
+- **关联**：[galley#37](https://github.com/wangjc683/galley/issues/37)；宪法 Rule 1、2、5；本台账「Ollama / 本地端点预设」；[自定义入口](./2026-10-01-custom-provider-entry.md)；`gui/src/lib/managed-model-presets.ts`。
