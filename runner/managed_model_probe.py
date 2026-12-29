@@ -144,12 +144,13 @@ def _record_requests(
     original = llmcore._stream_with_retry
 
     def stream(
-        sess: Any, url: str, headers: Any, payload: Any, parse_fn: Any
+        sess: Any, url: str, headers: Any, payload: Any, *args: Any, **kwargs: Any
     ) -> Generator[Any, None, Any]:
         sent.append({"url": url, "headers": dict(headers), "payload": payload})
         if not send:
             return []
-        return (yield from original(sess, url, headers, payload, parse_fn))
+        # Forward the engine's parser, stats and protocol-specific options unchanged.
+        return (yield from original(sess, url, headers, payload, *args, **kwargs))
 
     return stream
 
@@ -184,7 +185,6 @@ def run_test(llmcore: Any, sess: Any) -> dict[str, Any]:
     for attempt in range(2):
         sent: list[Sent] = []
         sess.active_response = None
-        llmcore.STATS.update(inp=0, out=0)
         chunks = _ask(llmcore, sess, sent, send=True)
         error = _engine_error(chunks)
         if error and attempt == 0 and sess.max_tokens is not None and _names_the_cap(error):
@@ -201,8 +201,8 @@ def run_test(llmcore: Any, sess: Any) -> dict[str, Any]:
         result.update(
             ok=True,
             usage={
-                "input": int(llmcore.STATS.get("inp") or 0),
-                "output": int(llmcore.STATS.get("out") or 0),
+                "input": int(sess.stats.get("inp") or 0),
+                "output": int(sess.stats.get("out") or 0),
             },
         )
         return result

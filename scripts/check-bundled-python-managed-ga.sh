@@ -62,12 +62,21 @@ GALLEY_GA_STATE_ROOT="$VERIFY_STATE_ROOT" \
 GALLEY_VERIFY_GA_PATH="$VERIFY_GA_PATH" \
 "$PYTHON_BIN" - <<'PY'
 import importlib.util
+import io
 import os
+from pathlib import Path
 import sys
 
 sys.path.insert(0, os.environ["GALLEY_VERIFY_GA_PATH"])
+state = Path(os.environ["GALLEY_GA_STATE_ROOT"])
+# Simulate an existing L1 from before the split into personal and fixed sections.
+insight = state / "memory" / "global_mem_insight.txt"
+insight.parent.mkdir()
+original = "personal index " + "x" * 5000 + "outside the prompt"
+insight.write_text(original, encoding="utf-8")
 
 import agentmain
+import ga_media
 import aiohttp
 import bottle
 import bs4
@@ -93,7 +102,19 @@ assert importlib.util.find_spec("frontends.fsapp") is not None
 assert importlib.util.find_spec("frontends.tgapp") is not None
 assert importlib.util.find_spec("frontends.dcapp") is not None
 assert AES is not None
-assert Image is not None
+# A real round trip catches missing lazy dependencies and code-tree writes.
+cache = state / "temp" / ".ga_images"
+assert ga_media.CACHE == cache
+image = io.BytesIO()
+Image.new("RGB", (2, 2)).save(image, "PNG")
+ref = ga_media.snapshot(image.getvalue())
+assert ref["type"] == "image_ref", ref
+assert (cache / ref["sha256"]).is_file()
+assert ga_media.expand(ref)["source"]["media_type"] == "image/png"
+prompt = agentmain.get_system_prompt()
+assert original[:5000] in prompt and "outside the prompt" not in prompt
+assert insight.read_text(encoding="utf-8") == original
+assert "frontends.suggest" not in sys.modules and "plugins.ga_live" not in sys.modules
 assert aiohttp is not None
 assert bottle is not None
 assert bs4 is not None

@@ -38,9 +38,10 @@ class _EmptyStdout:
 
 class _FakeProcess:
     stdout = _EmptyStdout()
+    returncode = 0
 
     def poll(self) -> int:
-        return 0
+        return self.returncode
 
     def kill(self) -> None:
         pass

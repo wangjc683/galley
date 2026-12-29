@@ -3,7 +3,7 @@
 // gate (CI) fails when this file disagrees with the manifest.
 
 /** Audited upstream GenericAgent commit (full SHA). */
-export const GA_BASELINE_COMMIT = "9c63ffa5e7b089287ffde59c21506eddab5217e2";
+export const GA_BASELINE_COMMIT = "8e033ef269b2adc33a76081fc7d9ee60e124b88f";
 
 /** Committer date of GA_BASELINE_COMMIT (`git log -1 --format=%cI`). */
-export const GA_BASELINE_COMMIT_DATE = "2026-12-03T11:51:13+08:00";
+export const GA_BASELINE_COMMIT_DATE = "2026-12-28T19:34:27+08:00";

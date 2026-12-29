@@ -62,14 +62,18 @@ Sibling seam, deliberately NOT folded in here: the only other
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import mimetypes
 import re
 import sys
 import time
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any
+
+from runner import managed_runtime
 
 # Backend session classes whose history shape the restore adaptation has
 # been validated against:
@@ -79,8 +83,8 @@ from typing import Any
 #   It subclasses NativeClaudeSession and inherits `ask()`, so its
 #   in-memory history is the SAME Claude-block shape the validated path
 #   uses; only `raw_ask` differs, converting at request time via
-#   `_msgs_claude2oai`, which handles both block types this module
-#   injects (`text`, base64 `image`). Read-only coupling point: if
+#   `_fix_messages` (expands managed `image_ref`) and `_msgs_claude2oai`
+#   (handles `text` and base64 `image`). Read-only coupling point: if
 #   upstream GA stops inheriting ask()/history there, drop it from this
 #   set.
 #
@@ -127,7 +131,12 @@ def _image_path_to_content_block(path_value: Any) -> dict[str, Any] | None:
     }
 
 
-def message_to_content_blocks(content: Any, images: Any = None) -> list[Any]:
+def message_to_content_blocks(
+    content: Any,
+    images: Any = None,
+    *,
+    image_block: Callable[[str], dict[str, Any] | None] = _image_path_to_content_block,
+) -> list[Any]:
     """Adapt one desktop-shape message (string content + image paths,
     docs/ipc-protocol.md §5.5 `load_history`) into GA's native content-block list."""
     if isinstance(content, str):
@@ -139,7 +148,9 @@ def message_to_content_blocks(content: Any, images: Any = None) -> list[Any]:
 
     if isinstance(images, list):
         for image_path in images:
-            block = _image_path_to_content_block(image_path)
+            if not isinstance(image_path, str) or not image_path:
+                continue
+            block = image_block(image_path)
             if block is not None:
                 blocks.append(block)
     return blocks
@@ -321,12 +332,22 @@ class GaSession:
         restores become visible instead of invisible. PRD §10 tracks
         per-class adapters.
         """
+        # Match put_task's image_ref representation so restored images
+        # participate in GA's media trimming. Snapshot each distinct path
+        # once per restore, never in an external checkout. Older GA has
+        # no media_block and still needs in-memory base64 blocks.
+        image_block = _image_path_to_content_block
+        if managed_runtime.is_managed_runtime():
+            snapshot = getattr(sys.modules.get("llmcore"), "media_block", None)
+            if callable(snapshot):
+                image_block = cache(snapshot)
         adapted = []
         for m in messages:
             role = m.get("role")
             blocks = message_to_content_blocks(
                 m.get("content", ""),
                 m.get("images", []),
+                image_block=image_block,
             )
             adapted.append({"role": role, "content": blocks})
         backend = self.agent.llmclient.backend
@@ -342,14 +363,11 @@ class GaSession:
         return None
 
     # ---------------- attach-mode image input ----------------
-    # Upstream `GenericAgent.put_task(images=)` accepts image paths but
-    # upstream `run()` never consumes them, and `NativeToolClient.chat`
-    # drops every non-text block before calling `backend.ask`. The
-    # bundled runtime fixes both with patch 0008; attach mode may not
-    # patch the user's checkout, so the runner does what upstream's own
-    # `frontends/desktop_bridge.py::_patch_chat_for_images` does: wrap
-    # `backend.ask` for exactly one call and append the image blocks to
-    # the first user message of the task. AGENTS.md Rule 1 lists this
+    # Older GA ignored `put_task(images=)`. At baseline 8e033ef that
+    # argument (and even inline images in `media=`) triggers a snapshot
+    # under the user's GA checkout. Attach mode sends neither, appending
+    # the images in memory after `NativeToolClient.chat` has processed
+    # its blocks, on the first `backend.ask`. AGENTS.md Rule 1 lists this
     # seam explicitly. The wrapper is process-local, adds blocks only,
     # removes itself on its first call, and the bridge disarms it at run
     # end so an aborted-before-first-call task cannot leak images into
@@ -389,16 +407,19 @@ class GaSession:
         # `ask` is normally a class method; an instance attribute means
         # someone else already wrapped it. Either way `original_ask` is
         # what we call through and what `restore` puts back.
-        prior_instance_ask = backend.__dict__.get("ask")
+        # Keep this override local even on MixinSession: its __setattr__
+        # treats ask as a node attribute and rejects normal assignment.
+        instance = vars(backend)
+        prior_instance_ask = instance.get("ask")
         original_ask = backend.ask
 
         def restore() -> None:
-            if backend.__dict__.get("ask") is not patched_ask:
+            if instance.get("ask") is not patched_ask:
                 return
             if prior_instance_ask is None:
-                del backend.ask
+                del instance["ask"]
             else:
-                backend.ask = prior_instance_ask
+                instance["ask"] = prior_instance_ask
             if getattr(self.agent, "_galley_image_ask_restore", None) is restore:
                 self.agent._galley_image_ask_restore = None
 
@@ -411,7 +432,7 @@ class GaSession:
                 content.extend(blocks)
             return (yield from original_ask(msg))
 
-        backend.ask = patched_ask
+        instance["ask"] = patched_ask
         self.agent._galley_image_ask_restore = restore
         return len(blocks)
 
@@ -474,7 +495,10 @@ class GaSession:
         # silent-failure contract lets Core retry at the next run.
         # Read-only coupling point, re-audit at GA baseline upgrades.
         text = ""
-        gen = backend.raw_ask(wire)
+        # Since fa2cdc1, raw_ask without an explicit stats dict resets
+        # the main session's counters. Older attach backends take wire only.
+        ask = backend.raw_ask
+        gen = ask(wire, stats={}) if "stats" in inspect.signature(ask).parameters else ask(wire)
         blocks: Any = None
         while True:
             try:
@@ -506,8 +530,13 @@ class GaSession:
             if backend is None:
                 return {}
             history = getattr(backend, "history", None) or []
+            # GA 8e033ef's trim budget adds ga_media.cost for compact
+            # media references. The module is loaded on first snapshot.
+            media_cost = getattr(sys.modules.get("ga_media"), "cost", None)
             used = sum(
-                len(json.dumps(message, ensure_ascii=False)) for message in history
+                len(json.dumps(message, ensure_ascii=False))
+                + (media_cost(message) if callable(media_cost) else 0)
+                for message in history
             )
             limit = int(getattr(backend, "context_win", 0) or 0) * 3
         except Exception:

@@ -6,7 +6,7 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +    const tabs = (await chrome.tabs.query({})).filter(t => isScriptable(t.url));
 +    return { ok: true, data: { connected: !!(ws && ws.readyState === WebSocket.OPEN), tabCount: tabs.length } };
 +  }
-@@ -230,0 +235,14 @@ let probeTimer = null;
+@@ -233,0 +238,14 @@ let probeTimer = null;
 +// Toolbar icon reflects the real bridge state: full-color while the WS to the
 +// local driver is open, desaturated (standby) otherwise. State lives in the
 +// icon itself — no badge text, no in-page indicator. The tooltip carries the
@@ -21,15 +21,15 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +}
 +updateActionIcon(false);
 +
-@@ -263,0 +282 @@ function scheduleKeepalive() {
+@@ -266,0 +285 @@ function scheduleKeepalive() {
 +      updateActionIcon(false);
-@@ -280,0 +300 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
+@@ -283,0 +303 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 +      updateActionIcon(false);
-@@ -377,0 +398 @@ function connectWS() {
+@@ -384,0 +405 @@ function connectWS() {
 +    updateActionIcon(false);
-@@ -383,0 +405 @@ function connectWS() {
+@@ -390,0 +412 @@ function connectWS() {
 +    updateActionIcon(true);
-@@ -425,0 +448 @@ function connectWS() {
+@@ -434,0 +457 @@ function connectWS() {
 +    updateActionIcon(false);
 diff --git a/assets/tmwd_cdp_bridge/content.js b/assets/tmwd_cdp_bridge/content.js
 --- a/assets/tmwd_cdp_bridge/content.js

@@ -20,7 +20,7 @@ diff --git a/frontends/fsapp.py b/frontends/fsapp.py
 +    tables_to_lists,
 +    visible_text,
 +)
-@@ -951,0 +968,815 @@ def _make_task_hook(card, task_id, on_final):
+@@ -947,0 +964,815 @@ def _make_task_hook(card, task_id, on_final):
 +# ── Galley conversation UX (managed patch 0029) ──────────────────────────
 +# Aligned with Telegram / Discord (.scratch/im-polish/issues/03). While a run
 +# works, the user's message carries a `Typing` reaction: no push, no change
@@ -836,7 +836,7 @@ diff --git a/frontends/fsapp.py b/frontends/fsapp.py
 +    send_message(rid, reply, receive_id_type=rtype)
 +
 +
-@@ -966,57 +1797,21 @@ class FeishuApp(AgentChatMixin):
+@@ -962,57 +1793,21 @@ class FeishuApp(AgentChatMixin):
 -    async def run_agent(self, chat_id, text, *, receive_id=None, receive_id_type="open_id", images=None, **_):
 -        if self.user_tasks:
 -            await self.send_text(chat_id, "当前会话已有任务在运行，请等待完成或发送 /stop 后再试。", receive_id=receive_id, receive_id_type=receive_id_type)
@@ -915,19 +915,19 @@ diff --git a/frontends/fsapp.py b/frontends/fsapp.py
 +        """Galley 0029: registers a run (the mixin's /review lands here); no
 +        refusal while another one works."""
 +        _enqueue_run(chat_id, receive_id or chat_id, receive_id_type, message_id, text, images, anchor=anchor)
-@@ -1028,0 +1824 @@ def get_app():
+@@ -1024,0 +1820 @@ def get_app():
 +        _install_ask_hook(app.agent)  # Galley 0029
-@@ -1059,0 +1856,6 @@ def _handle_message_impl(data):
+@@ -1055,0 +1852,6 @@ def _handle_message_impl(data):
 +    # Galley 0029: every message landing in the chat counts for the quote
 +    # rule, gated or not; a p2p chat is also where a report sent to the
 +    # open_id lands.
 +    anchor = _note_message(chat_id or open_id)
 +    if chat_id and getattr(message, "chat_type", "") == "p2p":
 +        _p2p_chats[open_id] = chat_id
-@@ -1082 +1884 @@ def _handle_message_impl(data):
+@@ -1078 +1880 @@ def _handle_message_impl(data):
 -            args=(get_app().handle_command(chat_key, user_input, receive_id=receive_id, receive_id_type=receive_id_type),),
 +            args=(get_app().handle_command(chat_key, user_input, receive_id=receive_id, receive_id_type=receive_id_type, message_id=message_id, anchor=anchor),),
-@@ -1086,5 +1888,8 @@ def _handle_message_impl(data):
+@@ -1082,5 +1884,8 @@ def _handle_message_impl(data):
 -    threading.Thread(
 -        target=_run_async,
 -        args=(get_app().run_agent(chat_key, user_input, receive_id=receive_id, receive_id_type=receive_id_type, images=image_paths),),

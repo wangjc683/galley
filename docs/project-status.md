@@ -19,6 +19,9 @@ not current rules).
   every goal command, v1 and v2, is `unknown_command` under every pin.
 - Release tier: stable patch; default update channel points at `v0.7.13`.
   `beta` is kept as a legacy alias for older builds.
+- Audited GA baseline on main: [`8e033ef`](./devlog/2026-12-29-ga-upstream-upgrade-9c63ffa-to-8e033ef.md)
+  (2026-12-29, pending release). Native managed image input replaces
+  `0008`. Patch `0038` preserves task ownership in IM.
 - Shipped GA baseline: `9c63ffa` (audited 2026-12-07, shipped in
   `v0.7.13`; upstream's no-tool retry now also fires on replies ending in
   `>`, so new managed patch `0037` spares Galley's own closing tags; the
@@ -924,7 +927,7 @@ config through env and aligns with dcapp's read side. That vote is closed.
 | Release path | v0.7.13 stable patch is published and promoted on the stable update channel | [release / update SOP](./release-update-sop.md) |
 | Channels | Four managed IM channels: WeChat, Feishu, Telegram, Discord. Discord (v0.4.7) is the first parallel-supervision-context channel — one channel = one supervisor context | [Discord shipping devlog](./devlog/2026-08-13-discord-channel-shipped.md) |
 | Windows | Windows x64 remains the supported release target; Windows ARM is deferred until the release workflow and smoke path are added | [Windows checklist](./windows-build-checklist.md) |
-| GA baseline | `9c63ffa` (audited 2026-12-07) shipped in `v0.7.13` (new managed patch `0037`, "Test model" follows the engine's new OpenAI request); `d66509b` (audited 2026-11-03) shipped in `v0.7.6` … `v0.7.12` (`a9a36b4` shipped `v0.7.1` … `v0.7.5`, `b70079d` shipped `v0.7.0`, `f308ee7` shipped `v0.6.1` … `v0.6.2`, `1b6442f` shipped `v0.5.1` … `v0.6.0`, `efb3bc6` shipped `v0.4.11` … `v0.5.0`; pre-rewrite SHAs like `1d3c1a09`/`5257dec` no longer resolve on official `main`) | [GA baseline](./ga-baseline.md) |
+| GA baseline | `8e033ef` audited 2026-12-29, pending release. `9c63ffa` (audited 2026-12-07) shipped in `v0.7.13` (new managed patch `0037`, "Test model" follows the engine's new OpenAI request); `d66509b` (audited 2026-11-03) shipped in `v0.7.6` … `v0.7.12` (`a9a36b4` shipped `v0.7.1` … `v0.7.5`, `b70079d` shipped `v0.7.0`, `f308ee7` shipped `v0.6.1` … `v0.6.2`, `1b6442f` shipped `v0.5.1` … `v0.6.0`, `efb3bc6` shipped `v0.4.11` … `v0.5.0`; pre-rewrite SHAs like `1d3c1a09`/`5257dec` no longer resolve on official `main`) | [GA baseline](./ga-baseline.md) |
 
 ## Compact Timeline
 

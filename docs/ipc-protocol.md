@@ -161,7 +161,7 @@ bridge 启动并完成 GA 初始化后**立刻**发的第一条事件。desktop 
 - `llmName`：当前激活的 LLM raw name（GA 内部 `f"{ClassName}/{model}"` 格式）
 - `availableLLMs`：所有可用 LLM 的列表。`name` 是 raw 名字。`displayName` 是 UI 标签：external GA 保留完整 raw name；managed GA 使用 Galley 模型配置里的显示名，未设置时使用原始 model id。
 - session 持久化不要只存 `index`：external GA 使用 `name` 作为稳定身份；managed GA 使用 Galley `managed_models.id`，再在启动时解析到当前 index。
-- `imagesSupported`（2026-09-18 additive，缺省视为 `true`）：用户消息里的图片附件能否送达模型。managed GA 恒为 `true`（补丁 0008 让 `put_task(images=)` 变成 content block）；external GA 取决于当前 client——bridge 在 `put_task` 前给 `agent.llmclient.backend.ask` 套一层一次性 wrapper 把图片块追加到本任务第一条 user 消息（镜像上游 `frontends/desktop_bridge.py::_patch_chat_for_images`），只有上游 `NativeToolClient` 的 `backend.ask` 收到的是 block 列表，其余 client 报 `false`。desktop 用它决定 composer 是否开放图片 intake；为 `false` 时仍收到带图消息，bridge 照发文字并 emit 一条 `category: "business"`、`severity: "warning"`、`context: "user_message"` 的 `error` 说明图片未送达。
+- `imagesSupported`（2026-09-18 additive，缺省视为 `true`）：用户消息里的图片附件能否送达模型。managed GA 恒为 `true`，由上游原生 `put_task(images=)` 生成 `image_ref`，快照存入 Galley 状态目录。external GA 仅在 `NativeToolClient` 支持内容块时启用传图。bridge 给 `put_task` 传空图片列表，在本任务第一次 `backend.ask` 时追加内存图片块，避免新版上游向用户的 GA 目录写入快照。desktop 用它决定 composer 是否开放图片 intake；为 `false` 时仍收到带图消息，bridge 照发文字并 emit 一条 `category: "business"`、`severity: "warning"`、`context: "user_message"` 的 `error` 说明图片未送达。
 
 - `reasoningEffort` / `configuredReasoningEffort`（2026-09-22 additive，缺省 `null`）：当前激活 backend 上生效的推理强度，以及模型配置本身带的档位（bridge 在套用会话覆盖**之前**从 backend 读到的值）。两者相同或都为 `null` 表示会话在跟随模型配置；`null` = 不发该参数、由服务商决定。语义见 §5.14。
 
@@ -742,6 +742,6 @@ bridge:   { kind: "turn_start", ... }
 
 - [x] **`load_history` messages 数据结构** — 已 e2e 验证：`NativeClaudeSession` 的 `backend.history` 是 `[{role, content: [{type:"text", text:str}, ...]}]`（Anthropic native messages 格式）。string content → native blocks 的适配自 2026-07-11 起住在 `runner/ga_session.py`（`set_history` / `message_to_content_blocks`，GA 集成缝的一部分）。**未验证**：`NativeOAISession` / `ClaudeSession` / `LLMSession` / `MixinSession` 的 history 形态可能不同，需要对应 adapter——对这些后端 `set_history` 会照写并发出响亮 warning（而非静默），见 PRD §10。当前只在 `NativeClaudeSession` 下保证恢复语义。
 - [x] ~~`tool_call_progress` 字符串解析规则~~ — 不再需要：这条事件从没实现，2026-11-10 随 `tool_call_start` / `tool_call_end` 一起删除（§4.4–4.6），`turn_end` 已含完整 toolCalls/toolResults
-- [x] images 字段的传递路径（user_message → GA put_task）：managed GA 由补丁 0008 消费 `put_task(images=)`；external GA 上游 `run()` 不消费该参数，bridge 改在 `put_task` 前给 `backend.ask` 套一次性 wrapper 追加图片块（§4.1 `imagesSupported`，2026-09-18）
+- [x] images 字段的传递路径（`user_message` → GA）见 §4.1 `imagesSupported`。自基线 `8e033ef` 起，托管模式使用上游原生快照，外置模式保留单次内存传图。
 - [x] **`abort` 路径** — GA 的 `abort()` 设 `stop_sig` 让 worker 跳出循环，但**不**触发 `turn_end_callback`。bridge 在 `dispatch_command` 收到 `AbortCommand` 时主动合成 `RunCompleteEvent` with `exitReason.result = "ABORTED"`。e2e 已验证。
 - [x] **`error` 事件结构化字段** — `category` / `severity` / `retryable` / `hint` 四字段在 v0.1 落地（见 §4.10）。runner 端 LLM 调用错误的 hint 推断逻辑见 `runner/workbench_bridge.py` 的 `_classify_error`。

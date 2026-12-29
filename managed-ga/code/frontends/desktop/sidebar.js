@@ -115,6 +115,7 @@ async function hubPost(route, body) {
   const response = await fetch(hubBase + route, {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
   });
+  if (route==='sessions' && [404,405].includes(response.status)) return {error:'bridge_outdated'};
   const reply = await response.json();
   return response.ok && reply?.ok ? reply : {error:reply?.error || 'delivery_unknown'};
 }
@@ -125,9 +126,10 @@ function useVisiblePoll(runtime, tick, delay, revision=0) {
       clearTimeout(timer);
       if (busy || document.hidden || ac.signal.aborted) return;
       busy = true;
-      try { await tick(ac.signal); } finally {
+      let next;
+      try { next = await tick(ac.signal); } finally {
         busy = false;
-        if (!ac.signal.aborted && !document.hidden) timer = setTimeout(poll, delay());
+        if (!ac.signal.aborted && !document.hidden) timer = setTimeout(poll, next ?? delay());
       }
     }
     document.addEventListener('visibilitychange', poll); poll();
@@ -142,22 +144,58 @@ function remoteIcon(h, kind) {
   return h('svg',{width:size,height:size,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor',strokeWidth:1.5,
     strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,focusable:false,style:{flexShrink:0}}, h('path',{d:path}));
 }
+function RemoteRow({runtime, en, r, active, open, closed}) {
+  const {h, useState, Dropdown, Modal, Codicon} = runtime;
+  const [menuOpen, setMenuOpen] = useState(false), label = en ? 'Close session' : '关闭会话';
+  const menu = h(Dropdown.Menu, {className:'ga-session-menu'},
+    h(Dropdown.Item, {type:'danger', onClick:() => { setMenuOpen(false); setTimeout(() => Modal.confirm({
+      title:label, okType:'danger',
+      content:en ? 'The remote session will exit and any running task will be aborted.' : '远端会话将退出，正在运行的任务会被中止。',
+      onOk:async () => { const x = await hubPost('put',{name:r.name,text:'/exit',ikey:'exit-'+Date.now()}); if (!x.ok) console.warn('Remote close failed:', x.error); closed(); }
+    }), 0); }}, h(Codicon,{name:'trash',size:'0.875rem'}), h('span',null,label)));
+  return h('div',{title:r.name,className:'ga-session-item'+(active?' active':''),onClick:menuOpen?undefined:open},
+    h('span',{className:'ga-session-content'},h('span',{className:'ga-status-dot'+(r.run?' working':'')}),h('span',{className:'ga-session-title'},r.title || r.name)),
+    (r.caps||[]).includes('put') && h('span',{className:`ga-session-actions${menuOpen?' menu-open':''}`,onClick:e=>e.stopPropagation(),onMouseDown:e=>e.stopPropagation()},
+      h(Dropdown,{trigger:'click',position:'bottomRight',visible:menuOpen,onVisibleChange:setMenuOpen,render:menu},
+        h('button',{type:'button',className:'ga-session-actions-btn','aria-label':'Session actions',onClick:e=>e.stopPropagation()},h(Codicon,{name:'kebab-vertical',size:'0.875rem'})))));
+}
 function RemoteList({runtime, actions, state, search, lang}) {
   const {h, useState} = runtime;
   const [result, setResult] = useState({rows:[]}), [open,setOpen] = useState(true), [folded,fold]=useState({});
+  const en = lang === 'en', lock = runtime.useRef(false), fastUntil = runtime.useRef(0);
+  const [creating,setCreating] = useState(''), [rev,refresh] = useState(0);
+  const [pending,setPending] = useState(null);
+  async function create(hub) {
+    if (lock.current) return;
+    lock.current = true; setCreating(hub);
+    setPending({hub, before:new Set(result.rows.map(r=>r.name)), until:Date.now()+30000});
+    fold(f=>({...f,[hub]:false})); fastUntil.current = Date.now()+30000;
+    try {
+      const r = await hubPost('sessions',{hub});
+      if (!r.ok) throw new Error(r.error);
+    } catch (e) {
+      console.warn('Remote Hub create failed:', e.message); setPending(null);
+    } finally { lock.current=false; setCreating(''); refresh(n=>n+1); }
+  }
+  runtime.useEffect(() => {
+    if (!pending) return;
+    const row = result.rows.find(r => r.hub===pending.hub && !pending.before.has(r.name) && r.name.startsWith('phone-'));
+    if (row) { setPending(null); actions.openPage('remoteHub',{...row,scope:result.scope}); }
+    else if (Date.now() > pending.until) setPending(null);
+  }, [result, pending]);
   useVisiblePoll(runtime, async signal => {
     try { const d = await hubGet('sessions', {}, signal); if (!signal.aborted) setResult(d); }
     catch { if (!signal.aborted) setResult({rows:[]}); }
-  }, () => 20000);
-  if (!result.rows.length) return null;
+  }, () => Date.now()<fastUntil.current?2000:20000, rev);
   const rows = result.rows.filter(r => `${r.title} ${r.name}`.toLowerCase().includes(search.trim().toLowerCase()));
-  if (!rows.length) return null;
-  const groups = new Map();
+  const groups = new Map((result.hubs||[]).filter(hub=>!search.trim() || hub.toLowerCase().includes(search.trim().toLowerCase())).map(hub=>[hub,[]]));
   for (const r of rows) { if (!groups.has(r.hub)) groups.set(r.hub, []); groups.get(r.hub).push(r); }
+  if (!groups.size) return null;
   return h('section',{className:'ga-remote-list'},h(SessionSectionHeader,{runtime,label:lang==='en'?'Remote Hub':'远端 Hub',count:rows.length,open,onToggle:setOpen}),
-    (open || search) && [...groups].map(([hub,peers])=>h('div',{key:hub},h('button',{type:'button',className:'ga-remote-machine','aria-expanded':!folded[hub]||!!search,onClick:()=>fold(f=>({...f,[hub]:!f[hub]}))},remoteIcon(h,folded[hub]&&!search?'right':'down'),remoteIcon(h,'monitor'),h('span',{title:hub},hub)), (!folded[hub]||search) && peers.map(r=>h('button',{
-      key:r.name,type:'button',title:r.name,className:'ga-session-item'+(state.activePage==='external'&&state.externalPage?.params?.name===r.name?' active':''),
-      onClick:()=>actions.openPage('remoteHub',{...r,scope:result.scope})}, h('span',{className:'ga-session-content'},h('span',{className:'ga-status-dot'+(r.run?' working':'')}),h('span',{className:'ga-session-title'},r.title || r.name)))))));
+    (open || search) && [...groups].map(([hub,peers])=>h('div',{key:hub},h('div',{className:'ga-remote-machine-row'},h('button',{type:'button',className:'ga-remote-machine','aria-expanded':!folded[hub]||!!search,onClick:()=>fold(f=>({...f,[hub]:!f[hub]}))},remoteIcon(h,folded[hub]&&!search?'right':'down'),remoteIcon(h,'monitor'),h('span',{title:hub},hub)),
+      h('button',{type:'button',className:'ga-remote-add',disabled:!!creating,title:(en?`New session on ${hub}`:`在 ${hub} 新建会话`),'aria-label':en?`New session on ${hub}`:`在 ${hub} 新建会话`,onClick:()=>create(hub)},'+')),
+      (!folded[hub]||search) && pending?.hub===hub && h('div',{className:'ga-session-item',style:{opacity:0.55},'aria-busy':true},h('span',{className:'ga-session-content'},h('span',{className:'ga-status-dot working'}),h('span',{className:'ga-session-title'},en?'New session':'新会话'))),
+      (!folded[hub]||search) && peers.map(r=>h(RemoteRow,{key:r.name,runtime,en,r,active:state.activePage==='external'&&state.externalPage?.params?.name===r.name,open:()=>actions.openPage('remoteHub',{...r,scope:result.scope}),closed:()=>{fastUntil.current=Date.now()+20000;refresh(n=>n+1);}})))));
 }
 const cachePrefix='ga.remoteHub.v1:';
 function readSnapshot(key) {
@@ -189,8 +227,8 @@ function mergeTasks(c, r, since) {
 // Recognize the step protocol as Markdown tokens, never as executable HTML.
 const sameSummary=(text,heading)=>text.trim()===heading;
 const stepSummaryToken=(src)=>{
-  const m=/^<summary>([\s\S]*?)(?:<\/summary>|$)/i.exec(src);
-  return m?{type:'stepSummary',raw:m[0],text:m[1]}:undefined;
+  const m=/^<summary>([\s\S]*?)(<\/summary\b>?|\r?\n(?=🛠️? Tool: )|$)/i.exec(src);
+  return m?{type:'stepSummary',raw:m[0],text:m[1],complete:!!m[2]}:undefined;
 };
 // Only reinterpret recognized standalone tool wrappers, not examples in code spans or fences.
 const toolBodyToken=src=>{
@@ -228,7 +266,7 @@ function remoteMarkdown(h,text,heading='',en=false) {
   const build=ts=>ts.map((t,k)=>{
     const el=(tag,...children)=>h(tag,{key:k},...children), kids=()=>t.tokens?build(t.tokens):t.text;
     switch(t.type){
-      case 'stepSummary':return sameSummary(t.text,heading) && /<\/summary>$/i.test(t.raw.trimEnd())?null:h('strong',{key:k,className:'ga-step-summary'},t.text);
+      case 'stepSummary':return t.complete && sameSummary(t.text,heading)?null:h('strong',{key:k,className:'ga-step-summary'},t.text);
       case 'space':return null;
       case 'paragraph':return el('p',kids()); case 'heading':return el('h'+t.depth,kids());
       case 'text':return t.tokens?el('span',kids()):t.text;
@@ -263,7 +301,7 @@ function stepPresentation(raw, title, index, en) {
   const marker=/^(?:[ \t]*\r?\n)*[ \t]{0,3}(?:\*\*)?LLM Running \(Turn (\d+)\) \.\.\.(?:\*\*)?[ \t]*(?:\r?\n|$)/i;
   const turn=marker.exec(raw||''), displayBody=(raw||'').slice(turn?.[0].length||0);
   const start=displayBody.replace(/^(?:[ \t]*\r?\n)*[ \t]{0,3}/,'');
-  const token=stepSummaryToken(start), complete=token && /<\/summary>$/i.test(token.raw);
+  const token=stepSummaryToken(start), complete=token?.complete;
   const partial=!complete && /^<summary>/i.test(displayBody.trimStart());
   const summary=complete ? token.text.trim() : partial ? displayBody.trimStart().slice(9).replace(/<[^>]*$/,'').trim() : '';
   const indexed=String(title||'').trim();
@@ -359,7 +397,8 @@ function RemoteModels({runtime,params,en,online,run}) {
     h('div',slot('model-menu-body'),rows?.map(option),message&&h('div',slot('model-menu-empty',{role:'status'}),message)));
   return h('div',slot('model-selector',{ref:root}),chip,menu);
 }
-function RemoteComposer({runtime,params,en,run,status,onRefresh}) {
+function RemoteComposer({runtime,params,en,live,status,onRefresh}) {
+  const {run,suggest_mode:mode,suggestion,loop}=live;
   const {h,useRef,useState,useEffect}=runtime, [draft,setDraft]=useState(''),[pending,setPending]=useState(false),[notice,setNotice]=useState('');
   const lock=useRef(false),last=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
@@ -367,34 +406,46 @@ function RemoteComposer({runtime,params,en,run,status,onRefresh}) {
   const caps=params.caps||[], op=run?'abort':'put', online=status==='online',can=caps.includes(op);
   const disabled=!online||!can||pending||(!run&&!draft.trim());
   const label=run?(en?'Stop':'停止'):(en?'Send':'发送');
-  async function act(){
-    if(disabled||lock.current)return;
-    const body={name:params.name},text=draft.trim();
-    if(op==='put'){
+  async function act(opName=op,options={}){
+    if((opName!=='suggest'&&disabled)||lock.current)return;
+    const body={name:params.name,...options},text=draft.trim();
+    if(opName==='put'){
       if(last.current?.text!==text)last.current={text,key:'ik'+Date.now().toString(36)+Math.random().toString(36).slice(2)};
       Object.assign(body,{text,ikey:last.current.key});
     }
     lock.current=true;setPending(true);setNotice('');
     try {
-      const data=await hubPost(op,body);
+      const data=await hubPost(opName,body);
       if(!mounted.current)return;
       if(!data.ok){if(data.error==='delivery_unknown')throw Error();setNotice(String(data.error));}
-      else if(op==='put'){setDraft('');last.current=null;}
+      else if(opName==='put'||typeof options.loop==='string'){setDraft(s=>s===draft?'':s);last.current=null;}
     } catch { if(mounted.current)setNotice(en?'Delivery unconfirmed. Check history before retrying.':'未确认送达，请先查看会话再决定是否重试。'); }
     finally { lock.current=false;if(mounted.current){setPending(false);onRefresh();} }
   }
+  const [dismissed,dismiss]=useState(false);
+  useEffect(()=>dismiss(false),[live.sig, mode]);
+  const show=!loop&&online&&can&&!run&&mode&&mode!=='off'&&!dismissed&&!draft;
+  const available=online&&mode&&caps.includes('suggest');
+  const selector=available&&h('select',{className:'ga-suggest','aria-label':'Suggest',value:mode,disabled:pending||!!loop,
+    onChange:e=>act('suggest',{mode:e.target.value})},h('option',{value:'off'},'Suggest: Off'),h('option',{value:'fast'},'Fast'),h('option',{value:'full'},'Full'));
+  const loopButton=available&&loop!==undefined&&h('button',{type:'button',className:'ga-suggest',disabled:pending,'aria-pressed':!!loop,
+    title:loop?`Stop Loop · ${loop}`:(en?'Use draft as goal or leave blank to continue':'以输入内容启动 Loop，留空沿用当前目标'),
+    onClick:()=>act('suggest',{loop:loop?null:draft.trim()})},loop?'■ Looping':'⟳ Loop');
   const hint=!online?(en?'Not connected':'尚未连接'):!can?(en?'Action unavailable on this peer':'此会话不支持当前操作'):run?(en?'Task in progress':'远端任务运行中'):(en?'Message this session…':'给这个会话发消息…');
+  const placeholder=online&&can&&loop?`⟳ ${loop}`:show&&suggestion===null?'Predicting…':show&&suggestion?'⇥ Tab   '+suggestion:hint;
   const editor=useRef(null);
   useEffect(()=>{const el=editor.current;if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}},[draft]);
-  const input = h('textarea',{'data-slot':'composer-rich-input',rows:1,ref:editor,'aria-label':en?'Remote message':'远端消息',placeholder:hint,value:draft,disabled:pending||!online||!caps.includes('put'),maxLength:65536,onChange:e=>setDraft(e.target.value),onKeyDown:e=>{
-      if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229&&!run){e.preventDefault();act();}
+  const input = h('textarea',{'data-slot':'composer-rich-input',rows:1,ref:editor,'aria-label':en?'Remote message':'远端消息',placeholder,value:draft,disabled:pending||!online||!caps.includes('put'),maxLength:65536,onChange:e=>{setDraft(e.target.value);dismiss(true);},onKeyDown:e=>{
+      if(e.shiftKey||e.nativeEvent.isComposing||e.keyCode===229)return;
+      if(show&&suggestion&&(e.key==='Tab'||e.key==='Escape')){e.preventDefault();dismiss(true);if(e.key==='Tab')setDraft(suggestion);}
+      if(e.key==='Enter'&&!run){e.preventDefault();act();}
     }});
-  const send = h('button',{type:'button','data-slot':'composer-cta','data-state':run?'stop':disabled?'disabled':'send',disabled,onClick:act,'aria-label':label,title:label},h('svg',{width:16,height:16,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},run?h('rect',{x:3,y:3,width:10,height:10,rx:2,fill:'currentColor'}):h('path',{d:'M8 14V2m0 0L3 7m5-5l5 5',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round'})));
+  const send = h('button',{type:'button','data-slot':'composer-cta','data-state':run?'stop':disabled?'disabled':'send',disabled,onClick:()=>act(),'aria-label':label,title:label},h('svg',{width:16,height:16,viewBox:'0 0 16 16',fill:'none','aria-hidden':true},run?h('rect',{x:3,y:3,width:10,height:10,rx:2,fill:'currentColor'}):h('path',{d:'M8 14V2m0 0L3 7m5-5l5 5',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round'})));
   return h('footer',{className:'ga-remote-compose'},
     h('div',{'data-slot':'composer-surface'},
       h('div',{'data-slot':'composer-input-row'},input),
       h('div',{'data-slot':'composer-toolbar'},
-        h('div',{'data-slot':'composer-toolbar-left'}),
+        h('div',{'data-slot':'composer-toolbar-left'},selector,loopButton),
         h('div',{'data-slot':'composer-toolbar-right'},
           caps.includes('llm')&&h(RemoteModels,{runtime,params,en,online,run}), send))),
     notice&&h('div',{className:'ga-remote-toast'},h('span',{role:'alert'},notice),h('button',{type:'button','aria-label':en?'Dismiss':'关闭提示',onClick:()=>setNotice('')},'×')));
@@ -410,7 +461,7 @@ function readingFor(key){
 function RemoteThread({runtime,params,lang}) {
   const {h,useState,useRef}=runtime,en=lang==='en', key=cachePrefix+JSON.stringify([params.scope,params.name]);
   const [c]=useState(()=>readSnapshot(key)), [,render]=useState(0),[status,setStatus]=useState('loading');
-  const [reading]=useState(()=>readingFor(key)), viewport=useRef(null),content=useRef(null), [rev,refresh]=useState(0), [run,setRun]=useState(Boolean(params.run));
+  const [reading]=useState(()=>readingFor(key)), viewport=useRef(null),content=useRef(null), [rev,refresh]=useState(0), [live,setLive]=useState(params), {run}=live;
   function persist(){saveSnapshot(key,c);render(n=>n+1);}
   useVisiblePoll(runtime,async signal=>{
     try {
@@ -421,7 +472,10 @@ function RemoteThread({runtime,params,lang}) {
       }
       if(signal.aborted)return;
       if(!r.same){if(!Array.isArray(r.tasks)||!Number.isInteger(r.nt))throw Error('Invalid index');mergeTasks(c,r,since);persist();}
-      c.run=Boolean(r.run);setRun(c.run);setStatus('online');
+      const {run,sig,suggest_mode,suggestion,loop,loop_prompt,loop_until}=r;
+      c.run=!!run;setLive({run,sig,suggest_mode,suggestion,loop,loop_prompt,loop_until});setStatus('online');
+      if(suggest_mode && suggestion===null)return 1200;
+      if(loop_until)return Math.max(1000,Math.min(20000,loop_until*1000-Date.now()));
     } catch { if(!signal.aborted)setStatus('offline'); }
   },()=>c.run?5000:20000,rev);
   runtime.useEffect(()=>{
@@ -439,14 +493,44 @@ function RemoteThread({runtime,params,lang}) {
     return ()=>{ro.disconnect();v.removeEventListener('scroll',track);};
   },[reading]);
   const last=c.tasks.at(-1), tail=last?.steps?.at(-1);
-  return h('section',{className:'ga-remote-thread'},h('header',null,h('strong',null,params.title||params.name),h('small',null,params.hub+' · '+(status==='offline'?(en?'Offline · cached history':'离线 · 已缓存历史'):status==='loading'?(en?'Connecting…':'连接中…'):run?(en?'Running':'运行中'):(en?'Online':'在线')))),
+  const waiting=live.loop_until?`⏳ ${Math.max(0,Math.ceil(live.loop_until-Date.now()/1000))}s · ${live.loop_prompt}`:'';
+  return h('section',{className:'ga-remote-thread'},h('header',null,h('strong',null,params.title||params.name),h('small',{title:status==='online'?(waiting||live.loop_prompt):undefined},params.hub+' · '+(status==='offline'?(en?'Offline · cached history':'离线 · 已缓存历史'):status==='loading'?(en?'Connecting…':'连接中…'):waiting||(run?(en?'Running':'运行中')+(live.loop_prompt?' · '+live.loop_prompt:''):(en?'Online':'在线'))))),
     h('div',{className:'ga-remote-scroll',ref:viewport},h('div',{className:'ga-remote-scroll-content',ref:content},!c.tasks.length&&h('p',null,status==='loading'?(en?'Loading…':'正在载入…'):status==='offline'?(en?'No cached history':'暂无已缓存历史'):(en?'No history':'暂无历史')),
       c.tasks.map(t=>h('article',{key:t.i},h('div',{className:'ga-remote-prompt','data-role':'user'},t.input), (t.steps||[]).map(s=>h(RemoteStep,{key:JSON.stringify([s.j,t.input,s.title]),runtime,name:params.name,task:t,step:s,latest:last===t&&tail===s,c,persist,en,reading})))))),
-    h(RemoteComposer,{runtime,params,en,run,status,onRefresh:()=>refresh(n=>n+1)}));
+    h(RemoteComposer,{runtime,params,en,live,status,onRefresh:()=>refresh(n=>n+1)}));
 }
 function RemotePage(props){ return props.runtime.h(RemoteThread,{...props,key:JSON.stringify([props.params.scope,props.params.name])}); }
 
 const pages = {remoteHub:RemotePage};
+function PairHub({runtime:{h, Fragment, Modal, Input, useState, useRef}, lang}) {
+  const en = lang === 'en', title = en ? 'Pair remote Hub' : '配对远程 Hub';
+  const [open, show] = useState(false), [value, set] = useState(''), [msg, message] = useState('');
+  const [busy, wait] = useState(false), [done, finish] = useState(false), lock = useRef(false);
+  const code = value.replace(/[\s-]/g, ''), valid = /^[0-9]{9}$/.test(code);
+  function close() { if (!lock.current) { show(false); set(''); message(''); finish(false); } }
+  async function submit() {
+    if (done) return close();
+    if (!valid || lock.current) return;
+    lock.current = true; wait(true); message('');
+    try {
+      const reply = await hubPost('pair', {code});
+      if (reply.ok) { set(''); finish(true); message(en ? 'Paired. Online sessions will appear in the sidebar.' : '配对成功。远端会话上线后会显示在侧栏。'); }
+      else if (reply.error === 'pair_failed') message(en ? 'Could not pair. Check the remote Hub and request a fresh code.' : '配对失败。请确认远端 Hub 在线，并获取新的配对码。');
+      else if (reply.error === 'busy') message(en ? 'Another pairing is in progress.' : '已有配对正在进行，请稍后再试。');
+      else throw Error();
+    } catch { message(en ? 'Pairing service unavailable. Restart the desktop bridge and Hub.' : '配对服务不可用，请检查桌面桥接和本机 Hub 是否已更新并启动。'); }
+    finally { lock.current = false; wait(false); }
+  }
+  return h(Fragment,null,h('button',{type:'button',className:'ga-settings-btn',title,'aria-label':title,onClick:()=>show(true)},
+    h('svg',{width:16,height:16,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round','aria-hidden':true},
+      h('path',{d:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2'}) )),
+    h(Modal,{title,visible:open,width:380,onCancel:close,onOk:submit,confirmLoading:busy,
+      okButtonProps:{disabled:!done && !valid},okText:done?(en?'Done':'完成'):(en?'Pair':'配对'),cancelText:en?'Cancel':'取消'},
+      !done && h('p',null,en?'On the device you want to connect to, ask GA: “Use hub.py to get this device’s 9-digit Hub pairing code.”':'在你要连接的那台设备上，对 GA 说：“请根据 hub.py 获取这台设备的 9 位 Hub 配对码。”'),
+      !done && h('label',null,en?'Enter the remote Hub’s 9-digit code. Pairing successfully replaces your current pairing.':'请输入远端 Hub 的 9 位一次性配对码。配对成功后会替换当前配对。',
+        h(Input,{autoFocus:true,value,disabled:busy,inputMode:'numeric',placeholder:'123 456 789',maxLength:16,onChange:set,onEnterPress:submit})),
+      msg && h('p',{role:'status'},msg)));
+}
 function Sidebar({ runtime, actions, state, t, lang }) {
   const { h, useState, Codicon, Input, IconSearchStroked } = runtime;
   const { activePage, sessions, activeSessionId, runningSessions } = state;
@@ -508,7 +592,7 @@ function Sidebar({ runtime, actions, state, t, lang }) {
       "aria-label": t("foot.settings")
     },
     h(Codicon, { name: "settings-gear", size: "1rem" })
-  )));
+  ), h(PairHub,{runtime,lang})));
 }
 export {
   Sidebar,

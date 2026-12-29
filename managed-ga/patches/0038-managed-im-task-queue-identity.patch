@@ -1,0 +1,7 @@
+diff --git a/agentmain.py b/agentmain.py
+--- a/agentmain.py
++++ b/agentmain.py
+@@ -57,0 +58 @@ class GenericAgent:
++        self._current_queue = None  # Galley IM adapters match running and last-completed tasks by queue identity.
+@@ -184,0 +186 @@ class GenericAgent:
++                    self._current_queue = display_queue

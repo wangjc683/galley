@@ -78,9 +78,9 @@ Allowed attach-mode integration points:
   task to append the user's image attachments as content blocks (attach-mode
   image input). The wrapper is process-local, installed right before
   `put_task` and removed on its first call or when the run ends, adds
-  blocks only, and mirrors what upstream's own `frontends/desktop_bridge.py`
-  does (`_patch_chat_for_images`). It must not alter text, tools, or any
-  other request field.
+  blocks only, and keeps attachments in memory. Do not pass images to
+  external GA's native snapshot path, which writes to its checkout.
+  The wrapper must not alter text, tools, or any other request field.
 
 Reading GA internals is allowed only when read-only and documented as a coupling
 point. Anything that reads and then writes GA files counts as modification and

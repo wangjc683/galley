@@ -3,10 +3,10 @@
   "upstream": {
     "source": "lsdefine/GenericAgent",
     "branch": "main",
-    "commit": "9c63ffa5e7b089287ffde59c21506eddab5217e2",
-    "commitDate": "2026-12-03T11:51:13+08:00",
-    "treeHash": "0530adefd91ca7833812f261506fce8baa661d48",
-    "auditedAt": "2026-12-07"
+    "commit": "8e033ef269b2adc33a76081fc7d9ee60e124b88f",
+    "commitDate": "2026-12-28T19:34:27+08:00",
+    "treeHash": "98ce717a66760e62a8971905edeb8f0d6b5cfdfd",
+    "auditedAt": "2026-12-29"
   },
   "patchStack": {
     "id": "galley-managed-ga-patches-v1",
@@ -17,7 +17,6 @@
       "0004-managed-wechat-state-paths.patch",
       "0006-managed-browser-control-recovery.patch",
       "0007-managed-codex-backend.patch",
-      "0008-managed-image-attachments.patch",
       "0009-managed-feishu-config-env.patch",
       "0010-managed-keychain-state-path.patch",
       "0011-managed-feishu-owner-binding.patch",
@@ -45,7 +44,8 @@
       "0034-managed-official-anthropic-no-thinking-replay.patch",
       "0035-managed-browser-auto-open.patch",
       "0036-managed-project-folder-real-path.patch",
-      "0037-managed-no-tool-retry-galley-tags.patch"
+      "0037-managed-no-tool-retry-galley-tags.patch",
+      "0038-managed-im-task-queue-identity.patch"
     ]
   },
   "stateSchemaVersion": 1

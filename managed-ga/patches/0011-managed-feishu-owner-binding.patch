@@ -91,13 +91,13 @@ diff --git a/frontends/fsapp.py b/frontends/fsapp.py
 @@ -522 +580 @@ def check_config(init_agent=False):
 -    app_id, app_secret, allowed, public_access, path = _feishu_config()
 +    app_id, app_secret, allowed, public_access, _bind_code, path = _feishu_config()
-@@ -972,0 +1031,5 @@ def _handle_message_impl(data):
+@@ -968,0 +1027,5 @@ def _handle_message_impl(data):
 +    if not PUBLIC_ACCESS and not ALLOWED_USERS:
 +        # Locked: no owner bound yet. Nothing reaches the agent until the
 +        # pairing code arrives in a p2p chat.
 +        _handle_owner_bind_message(message, open_id)
 +        return
-@@ -1002,2 +1065,2 @@ def main():
+@@ -998,2 +1061,2 @@ def main():
 -    global client, APP_ID, APP_SECRET, ALLOWED_USERS, PUBLIC_ACCESS, CONFIG_PATH
 -    APP_ID, APP_SECRET, ALLOWED_USERS, PUBLIC_ACCESS, CONFIG_PATH = _feishu_config()
 +    global client, APP_ID, APP_SECRET, ALLOWED_USERS, PUBLIC_ACCESS, OWNER_BIND_CODE, CONFIG_PATH

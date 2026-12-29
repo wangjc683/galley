@@ -647,7 +647,32 @@
   word-break: break-word;
 }
 
-/* Keep the local chat composer at the same density as the remote composer. */
+/* Main chat composer: layout in chat-view.js, shared editor defaults in Desktop. */
+[data-slot="composer-meta"] { display:flex; align-items:center; gap:.375rem; padding-inline:.75rem; }
+[data-slot="composer-meta"]:not(:empty) { margin-bottom:.25rem; }
+[data-slot="composer-meta"] [data-slot="composer-status-stack"] { padding:0; }
+[data-slot="composer-meta"] [data-slot="status-running"] { white-space:nowrap; padding-block:.075rem; }
+.ga-turn-stats { font-size:.6875rem; padding-block:.075rem; font-variant-numeric:tabular-nums;
+  color:var(--ui-text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ga-turn-stats:only-child { background:var(--ui-control-hover-background); border-radius:1rem; padding-inline:.5rem; }
+/* Hide the host's mount-relative timers only while the replacement is present. */
+.chat-view-root:has(.ga-turn-stats) :is([data-slot="indicator-timer"], [data-slot="stream-indicator"][data-stall]),
+body:has(.ga-turn-stats) .ga-statusbar-group:last-child .ga-statusbar-item:has(.ga-statusbar-spinner) { display:none; }
+[data-slot="composer-rich-input"][data-placeholder^="⟳ "]:empty::before {display:block;color:#16a34a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+textarea[placeholder^="⟳ "]::placeholder {color:#16a34a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-view-root button.ga-suggest[aria-pressed=true] { color:var(--semi-color-success,#16a34a); background:#16a34a18; border-radius:.375rem; }
+.chat-view-root :is(.ga-suggest, .ga-btw) {
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: .75rem;
+}
+.chat-view-root .ga-btw { display:grid; place-items:center; padding:0; border-radius:50%; width:var(--composer-control-size); height:var(--composer-control-size); background:var(--ui-control-hover-background, var(--semi-color-fill-0, #8882)); }
+.chat-view-root .ga-btw:disabled { opacity:.45; cursor:default; }
+.chat-view-root .ga-btw:enabled:hover { color:var(--ui-accent); }
+.chat-view-root [data-slot="composer-toolbar"] { flex-wrap: wrap; gap: .25rem; }
 .chat-view-root [data-slot="composer-surface"] { --composer-control-size:1.5rem; --composer-input-min-height:2rem; padding-block:.3125rem; }
 .chat-view-root [data-slot="composer-rich-input"] { box-sizing:border-box; }
 .chat-view-root [data-slot="composer-toolbar"] { margin-top:0; padding-top:.125rem; }

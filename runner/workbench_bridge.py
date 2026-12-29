@@ -923,7 +923,7 @@ class Bridge:
 
     def _images_supported(self) -> bool:
         """Wire value for `ready` / `llm_changed`. The bundled runtime
-        consumes `put_task(images=)` itself (patch 0008); attach mode
+        consumes `put_task(images=)` natively; attach mode
         depends on the current client (see ga_session)."""
         if managed_runtime.is_managed_runtime():
             return True
@@ -948,17 +948,16 @@ class Bridge:
             print(f"list_llms before the run failed: {e}", file=sys.stderr)
         self._apply_reasoning_effort()
 
-    def _arm_image_delivery(self, images: list[str]) -> None:
-        """Attach-mode image input: arm the one-shot `backend.ask`
-        wrapper before `put_task`. Managed mode needs nothing — patch
-        0008 turns `put_task(images=)` into content blocks. When the
-        wrapper cannot be installed the text still goes out; the user is
-        told the images did not."""
+    def _task_images(self, images: list[str]) -> list[str]:
+        """Only managed GA may snapshot attachments via `put_task(images=)`.
+        In attach mode deliver them in memory, keeping the paths out of
+        the task so newer GA cannot also cache them in the user's checkout.
+        """
         if not images or managed_runtime.is_managed_runtime():
-            return
+            return images
         delivered = self.ga.arm_image_delivery(images)
         if delivered == len(images):
-            return
+            return []
         dropped = len(images) - delivered
         self._emit_error(
             f"{dropped} image attachment(s) were not delivered: the current "
@@ -970,6 +969,7 @@ class Bridge:
             severity="warning",
             context="user_message",
         )
+        return []
 
     def _usage_snapshot(self) -> dict[str, int] | None:
         tracker = self._cost_tracker
@@ -1839,9 +1839,8 @@ class Bridge:
             self._told_in_step = (0, 0)
             self._offer_tell_user()
             self._arm_inline_prompt(cmd.text if cmd.wake else None)
-            self._arm_image_delivery(cmd.images)
             display_queue = self.agent.put_task(
-                cmd.text, source="workbench", images=cmd.images
+                cmd.text, source="workbench", images=self._task_images(cmd.images)
             )
             self._start_progress_drain(display_queue, run_generation)
         elif isinstance(cmd, AskUserResponseCommand):

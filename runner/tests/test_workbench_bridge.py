@@ -521,7 +521,7 @@ def test_user_message_emits_turn_start_before_progress_drain(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Images ride along on this command; the bundled runtime delivers
-    # them through patch 0008, so no attach-mode wrapper (and no
+    # them natively, so no attach-mode wrapper (and no
     # "cannot deliver" warning) enters the event order under test.
     monkeypatch.setattr(managed_runtime, "is_managed_runtime", lambda: True)
 
@@ -640,7 +640,11 @@ def test_btw_user_message_does_not_emit_main_turn_start() -> None:
     assert bridge._last_emitted_turn == 0
 
 
-def test_user_message_command_passes_images_to_agent() -> None:
+def test_managed_user_message_command_passes_images_to_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(managed_runtime, "is_managed_runtime", lambda: True)
+
     class FakeAgent:
         def __init__(self) -> None:
             self.tasks: list[dict[str, Any]] = []
@@ -1830,7 +1834,9 @@ def test_user_message_arms_image_wrapper_in_attach_mode(
 
     bridge.dispatch_command(UserMessageCommand(text="what is this", images=[str(png)]))
 
-    assert tasks == [{"text": "what is this", "source": "workbench", "images": [str(png)]}]
+    # Passing paths here would cause newer GA to also snapshot the images
+    # into the user's own checkout.
+    assert tasks == [{"text": "what is this", "source": "workbench", "images": []}]
     assert [e["kind"] for e in _events(bridge)] == ["turn_start"]
     msg: dict[str, Any] = {"role": "user", "content": [{"type": "text", "text": "what is this"}]}
     gen = backend.ask(msg)
@@ -1868,7 +1874,7 @@ def test_user_message_warns_when_images_cannot_be_delivered(
 
     bridge.dispatch_command(UserMessageCommand(text="t", images=[str(png)]))
 
-    assert len(tasks) == 1  # text still dispatched
+    assert tasks == [{"text": "t", "source": "workbench", "images": []}]
     assert "ask" not in backend.__dict__
     events = _events(bridge)
     assert [e["kind"] for e in events] == ["turn_start", "error"]
@@ -1879,7 +1885,7 @@ def test_user_message_warns_when_images_cannot_be_delivered(
     assert "1 image attachment" in err["message"]
 
 
-def test_managed_mode_leaves_image_delivery_to_patch_0008(
+def test_managed_mode_leaves_image_delivery_to_upstream(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(managed_runtime, "is_managed_runtime", lambda: True)
@@ -1890,7 +1896,7 @@ def test_managed_mode_leaves_image_delivery_to_patch_0008(
 
     bridge.dispatch_command(UserMessageCommand(text="t", images=[str(png)]))
 
-    assert len(tasks) == 1
+    assert tasks == [{"text": "t", "source": "workbench", "images": [str(png)]}]
     assert "ask" not in backend.__dict__
     assert [e["kind"] for e in _events(bridge)] == ["turn_start"]
     assert bridge._images_supported() is True

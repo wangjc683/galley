@@ -11,25 +11,25 @@ diff --git a/agentmain.py b/agentmain.py
 @@ -47 +50 @@ class GenericAgent:
 -        os.makedirs(os.path.join(script_dir, 'temp'), exist_ok=True)
 +        os.makedirs(state_path('temp'), exist_ok=True)
-@@ -61 +64 @@ class GenericAgent:
+@@ -58 +61 @@ class GenericAgent:
 -        self.log_path = os.path.join(script_dir, f'temp/model_responses/model_responses_{logid}.txt')
 +        self.log_path = state_path('temp', 'model_responses', f'model_responses_{logid}.txt')
-@@ -155 +158 @@ class GenericAgent:
+@@ -154 +157 @@ class GenericAgent:
 -            vfile = os.path.join(script_dir, 'temp', v)
 +            vfile = state_path('temp', v)
-@@ -179 +182 @@ class GenericAgent:
+@@ -189 +192 @@ class GenericAgent:
 -                    task_file = os.path.join(script_dir, 'temp', f'user_prompt_{os.getpid()}_{time.time_ns()}.md')
 +                    task_file = state_path('temp', f'user_prompt_{os.getpid()}_{time.time_ns()}.md')
-@@ -188 +191 @@ class GenericAgent:
+@@ -196 +199 @@ class GenericAgent:
 -                handler = GenericAgentHandler(self, self.history, os.path.join(script_dir, 'temp'))
 +                handler = GenericAgentHandler(self, self.history, state_path('temp'))
-@@ -252 +255 @@ if __name__ == '__main__':
+@@ -271 +274 @@ if __name__ == '__main__':
 -            d = os.path.join(script_dir, f'temp/{args.task}'); os.makedirs(d, exist_ok=True)
 +            d = state_path('temp', args.task); os.makedirs(d, exist_ok=True)
-@@ -269 +272 @@ if __name__ == '__main__':
+@@ -288 +291 @@ if __name__ == '__main__':
 -        agent.task_dir = d = os.path.join(script_dir, f'temp/{args.task}'); nround = ''
 +        agent.task_dir = d = state_path('temp', args.task); nround = ''
-@@ -335 +338 @@ if __name__ == '__main__':
+@@ -352 +355 @@ if __name__ == '__main__':
 -                log_dir = os.path.join(script_dir, 'temp/reflect_logs'); os.makedirs(log_dir, exist_ok=True)
 +                log_dir = state_path('temp', 'reflect_logs'); os.makedirs(log_dir, exist_ok=True)
 diff --git a/assets/ga_ultraplan.py b/assets/ga_ultraplan.py
@@ -63,33 +63,47 @@ diff --git a/frontends/workspace_cmd.py b/frontends/workspace_cmd.py
 diff --git a/ga.py b/ga.py
 --- a/ga.py
 +++ b/ga.py
-@@ -10,0 +11,4 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
+@@ -12,0 +13,4 @@ L1_WARN = '[!] L1: index only. Prefer merging or cutting. Add as little as possi
 +state_dir = os.path.abspath(os.environ.get('GALLEY_GA_STATE_ROOT') or script_dir)
 +def state_path(*parts):
 +    return os.path.join(state_dir, *parts)
 +
-@@ -23 +27 @@ def code_run(code, code_type="python", timeout=60, cwd=None, code_cwd=None, stop
+@@ -25 +29 @@ def code_run(code, code_type="python", timeout=60, cwd=None, code_cwd=None, stop
 -    cwd = cwd or os.path.join(script_dir, 'temp'); tmp_path = None
 +    cwd = cwd or state_path('temp'); tmp_path = None
-@@ -160 +164 @@ def log_memory_access(path):
+@@ -170 +174 @@ def log_memory_access(path):
 -    stats_file = os.path.join(script_dir, 'memory/file_access_stats.json')
 +    stats_file = state_path('memory', 'file_access_stats.json')
-@@ -521 +525 @@ class GenericAgentHandler(BaseHandler):
+@@ -555 +559 @@ class GenericAgentHandler(BaseHandler):
 -        path = os.path.join(script_dir, 'memory', 'memory_management_sop.md')
 +        path = state_path('memory', 'memory_management_sop.md')  # Galley: memory/ is in the state root, not beside the code
-@@ -582 +586 @@ def load_L1():
+@@ -619 +623 @@ def load_L1():
 -        with open(os.path.join(script_dir, 'memory/global_mem_insight.txt'), 'r', encoding='utf-8', errors='replace') as f: content = f.read()
 +        with open(state_path('memory', 'global_mem_insight.txt'), 'r', encoding='utf-8', errors='replace') as f: content = f.read()
-@@ -592 +596 @@ def get_global_memory():
+@@ -629 +633 @@ def get_global_memory():
 -        prompt += f'cwd = {os.path.join(script_dir, "temp")} (./)\n'
 +        prompt += f'cwd = {state_path("temp")} (./)\n'
+diff --git a/ga_media.py b/ga_media.py
+--- a/ga_media.py
++++ b/ga_media.py
+@@ -14 +14 @@ import time
+-CACHE = Path(__file__).resolve().parent / 'temp' / '.ga_images'
++CACHE = Path(os.environ.get('GALLEY_GA_STATE_ROOT') or Path(__file__).resolve().parent) / 'temp' / '.ga_images'
 diff --git a/llmcore.py b/llmcore.py
 --- a/llmcore.py
 +++ b/llmcore.py
-@@ -987 +987,2 @@ def _write_llm_log(label, content, log_path=None, model=''):
+@@ -1056 +1056,2 @@ def _write_llm_log(label, content, log_path=None, model=''):
 -        log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f'temp/model_responses/model_responses_{os.getpid()}.txt')
 +        state_root = os.path.abspath(os.environ.get('GALLEY_GA_STATE_ROOT') or os.path.dirname(os.path.abspath(__file__)))
 +        log_path = os.path.join(state_root, f'temp/model_responses/model_responses_{os.getpid()}.txt')
+diff --git a/plugins/ga_live/mac.py b/plugins/ga_live/mac.py
+--- a/plugins/ga_live/mac.py
++++ b/plugins/ga_live/mac.py
+@@ -2,0 +3 @@ from pathlib import Path
++import os
+@@ -7 +8 @@ import sys
+-PANEL = Path(__file__).resolve().parents[2] / 'temp' / 'ga_live' / 'Panel'
++PANEL = Path(os.environ.get('GALLEY_GA_STATE_ROOT') or Path(__file__).resolve().parents[2]) / 'temp' / 'ga_live' / 'Panel'
 diff --git a/plugins/project_mode.py b/plugins/project_mode.py
 --- a/plugins/project_mode.py
 +++ b/plugins/project_mode.py

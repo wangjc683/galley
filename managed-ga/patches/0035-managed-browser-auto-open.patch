@@ -1,9 +1,9 @@
 diff --git a/TMWebDriver.py b/TMWebDriver.py
 --- a/TMWebDriver.py
 +++ b/TMWebDriver.py
-@@ -96,0 +97 @@ class TMWebDriver:
+@@ -97,0 +98 @@ class TMWebDriver:
 +            if data.get('cmd') == 'galley_browser_wanted': return json.dumps({'r': self._galley_browser_wanted()}, ensure_ascii=False)
-@@ -288,0 +290,8 @@ class TMWebDriver:
+@@ -297,0 +299,8 @@ class TMWebDriver:
 +    def _galley_browser_wanted(self):
 +        # Galley: a web tool found no tab and no extension connection. Galley's
 +        # resident browser bridge sets this hook on its own master and has Core
@@ -15,7 +15,7 @@ diff --git a/TMWebDriver.py b/TMWebDriver.py
 diff --git a/ga.py b/ga.py
 --- a/ga.py
 +++ b/ga.py
-@@ -124,0 +125,21 @@ def browser_control_empty_msg():
+@@ -132,0 +133,21 @@ def browser_control_empty_msg():
 +def galley_browser_wanted():
 +    # Galley: ask the master whether Galley is opening the browser the extension
 +    # lives in. A master that does not know the command (upstream, external)
@@ -37,16 +37,16 @@ diff --git a/ga.py b/ga.py
 +        if len(driver.get_all_sessions()) > 0: return None
 +    return browser_control_empty_msg()
 +
-@@ -128,0 +150,4 @@ def first_init_driver():
+@@ -136,0 +158,4 @@ def first_init_driver():
 +    # Galley: only a master this process just started waits here, for the
 +    # extension to find it. A remote client's master has been serving: the web
 +    # tools ask it to open the browser and wait (galley_wait_for_browser).
 +    if driver.is_remote: return
-@@ -148,2 +173,2 @@ def web_scan(tabs_only=False, switch_tab_id=None, text_only=False, maxlen=35000)
+@@ -156,2 +181,2 @@ def web_scan(tabs_only=False, switch_tab_id=None, text_only=False, maxlen=35000)
 -        if len(driver.get_all_sessions()) == 0:
 -            return {"status": "error", "msg": browser_control_empty_msg()}
 +        if len(driver.get_all_sessions()) == 0 and (msg := galley_wait_for_browser()):
 +            return {"status": "error", "msg": msg}
-@@ -195 +220 @@ def web_execute_js(script, switch_tab_id=None, no_monitor=False):
+@@ -205 +230 @@ def web_execute_js(script, switch_tab_id=None, no_monitor=False):
 -        if len(driver.get_all_sessions()) == 0: return {"status": "error", "msg": browser_control_empty_msg()}
 +        if len(driver.get_all_sessions()) == 0 and (msg := galley_wait_for_browser()): return {"status": "error", "msg": msg}

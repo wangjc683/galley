@@ -43,6 +43,7 @@ from runner.tests.test_managed_ga_llmcore import (
     _FakeHTTPResponse,
     _FakeNetwork,
     _install_network,
+    _sse,
 )
 
 import llmcore  # type: ignore[import-not-found]  # noqa: E402  isort: skip
@@ -405,6 +406,68 @@ def test_an_empty_2xx_reply_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     result = probe.run_test(llmcore, probe.build_session(llmcore, config))
 
     assert result["ok"] is True, result
+    assert result["usage"] == {"input": 0, "output": 0}
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["json", "sse"])
+def test_probe_uses_the_sessions_responses_usage(
+    monkeypatch: pytest.MonkeyPatch, stream: bool
+) -> None:
+    """GA 8e033ef passes the API mode to the parser through the stream
+    callback. Only the Responses parser sees this usage event."""
+    legacy = {"inp": 555, "out": 333}
+    monkeypatch.setattr(llmcore, "STATS", legacy, raising=False)
+    response = {
+        "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+        "usage": {"input_tokens": 12, "output_tokens": 3},
+    }
+    reply = _FakeHTTPResponse(
+        200,
+        body=response,
+        lines=tuple(
+            _sse(
+                {"type": "response.output_text.delta", "delta": "ok"},
+                {"type": "response.completed", "response": response},
+            )
+        ),
+    )
+    network = _install_network(monkeypatch, reply)
+    config = _model("openai", "https://relay.example/v1", "m", api_mode="responses", stream=stream)
+
+    result = probe.run_test(llmcore, probe.build_session(llmcore, config))
+
+    assert result["ok"] is True, result
+    assert network.posts[0]["payload"]["stream"] is stream
+    assert result["usage"] == {"input": 12, "output": 3}
+    assert legacy == {"inp": 555, "out": 333}
+
+
+def test_probe_counts_usage_delayed_until_the_final_messages_delta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Patch 0017 fills in missing input without losing the final output count."""
+    reply = _FakeHTTPResponse(
+        200,
+        lines=tuple(
+            _sse(
+                {"type": "message_start", "message": {"usage": {"input_tokens": 0}}},
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "ok"}},
+                {
+                    "type": "message_delta",
+                    "delta": {"stop_reason": "end_turn"},
+                    "usage": {"input_tokens": 9, "cache_read_input_tokens": 2, "output_tokens": 1},
+                },
+                {"type": "message_stop"},
+            )
+        ),
+    )
+    _install_network(monkeypatch, reply)
+    config = _model("anthropic", "https://relay.example", "m")
+
+    result = probe.run_test(llmcore, probe.build_session(llmcore, config))
+
+    assert result["ok"] is True, result
+    assert result["usage"] == {"input": 11, "output": 1}
 
 
 def test_no_answer_is_a_transport_failure(monkeypatch: pytest.MonkeyPatch) -> None:

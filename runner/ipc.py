@@ -53,7 +53,7 @@ class ReadyEvent:
     pid: int
     availableLLMs: list[dict[str, Any]] = field(default_factory=list)
     # Whether user image attachments reach the model on this runtime:
-    # always true for the bundled runtime (patch 0008); in attach mode
+    # always true for the bundled runtime (native images); in attach mode
     # true when the current client is upstream's NativeToolClient (see
     # ga_session.supports_image_input). Additive since 2026-09-18.
     imagesSupported: bool = True

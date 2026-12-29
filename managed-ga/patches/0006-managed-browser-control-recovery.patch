@@ -1,22 +1,22 @@
 diff --git a/TMWebDriver.py b/TMWebDriver.py
 --- a/TMWebDriver.py
 +++ b/TMWebDriver.py
-@@ -45,0 +46,2 @@ class TMWebDriver:
+@@ -46,0 +47,2 @@ class TMWebDriver:
 +        self.extension_client = None
 +        self.extension_connected_at = None
-@@ -93,0 +96 @@ class TMWebDriver:
+@@ -94,0 +97 @@ class TMWebDriver:
 +            if data.get('cmd') == 'get_status': return json.dumps({'r': self.get_status()}, ensure_ascii=False)
-@@ -136,0 +140 @@ class TMWebDriver:
+@@ -139,0 +143 @@ class TMWebDriver:
 +                        driver._register_extension_client(self)
-@@ -183,0 +188,4 @@ class TMWebDriver:
+@@ -185,0 +190,4 @@ class TMWebDriver:
 +    def _register_extension_client(self, client: WebSocket) -> None:
 +        self.extension_client = client
 +        self.extension_connected_at = time.time()
 +
-@@ -184,0 +193,2 @@ class TMWebDriver:
+@@ -186,0 +195,2 @@ class TMWebDriver:
 +        if self.extension_client == client:
 +            self.extension_client = None
-@@ -260,0 +271,11 @@ class TMWebDriver:
+@@ -269,0 +280,11 @@ class TMWebDriver:
 +    def get_status(self):
 +        if self.is_remote:
 +            try: return self._remote_cmd({"cmd": "get_status"}).get('r', {})
@@ -39,13 +39,13 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +    }
 +    return { ok: true };
 +  }
-@@ -217,0 +225,5 @@ function setStatus(s){if(s===status)return;status=s;chrome.tabs.query({}).then(T
+@@ -220,0 +228,5 @@ function setStatus(s){if(s===status)return;status=s;chrome.tabs.query({}).then(T
 +const KEEPALIVE_MS = 25000;
 +const PROBE_RETRY_MS = 3000;
 +const PROBE_ALARM_MINUTES = 0.5; // Chrome MV3 alarms are 30s-level fallback.
 +let keepaliveTimer = null;
 +let probeTimer = null;
-@@ -219,3 +231,4 @@ function setStatus(s){if(s===status)return;status=s;chrome.tabs.query({}).then(T
+@@ -222,3 +234,4 @@ function setStatus(s){if(s===status)return;status=s;chrome.tabs.query({}).then(T
 -function scheduleProbe() {
 -  // Use chrome.alarms to survive MV3 service worker suspension
 -  chrome.alarms.create('tmwd-ws-probe', { delayInMinutes: 0.083 }); // ~5s
@@ -53,7 +53,7 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +  if (!probeTimer) return;
 +  clearTimeout(probeTimer);
 +  probeTimer = null;
-@@ -224,3 +237,12 @@ function scheduleProbe() {
+@@ -227,3 +240,12 @@ function scheduleProbe() {
 -function scheduleKeepalive() {
 -  // Keep SW alive while WS is connected (~25s, under 30s SW timeout)
 -  chrome.alarms.create('tmwd-ws-keepalive', { delayInMinutes: 0.4 }); // ~24s
@@ -69,7 +69,7 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +    connectWS();
 +  }, PROBE_RETRY_MS);
 +  chrome.alarms.create('tmwd-ws-probe', { delayInMinutes: PROBE_ALARM_MINUTES });
-@@ -228,10 +250,17 @@ function scheduleKeepalive() {
+@@ -231,10 +253,17 @@ function scheduleKeepalive() {
 -
 -async function isServerAlive() {
 -  try {
@@ -97,11 +97,11 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +      scheduleProbe();
 +    }
 +  }, KEEPALIVE_MS);
-@@ -246 +274,0 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
+@@ -249 +277,0 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 -    // Keepalive: ping to keep SW alive + detect dead connections
-@@ -256,0 +285 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
+@@ -259,0 +288 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 +    clearProbeTimer();
-@@ -258,7 +287,4 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
+@@ -261,7 +290,4 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 -    if (await isServerAlive()) {
 -      console.log('[TMWD-WS] Server detected, connecting...');
 -      connectWS();
@@ -113,13 +113,13 @@ diff --git a/assets/tmwd_cdp_bridge/background.js b/assets/tmwd_cdp_bridge/backg
 +    // (its HTTP poke to the WS port is what stalled recovery on Windows).
 +    // connectWS() is the probe; its onclose/onerror re-arms scheduleProbe.
 +    connectWS()
-@@ -341,0 +368 @@ function connectWS() {
+@@ -348,0 +375 @@ function connectWS() {
 +  clearProbeTimer();
-@@ -349,0 +377 @@ function connectWS() {
+@@ -356,0 +384 @@ function connectWS() {
 +    clearKeepaliveTimer();
-@@ -355,0 +384 @@ function connectWS() {
+@@ -362,0 +391 @@ function connectWS() {
 +    clearProbeTimer();
-@@ -395,0 +425 @@ function connectWS() {
+@@ -404,0 +434 @@ function connectWS() {
 +    clearKeepaliveTimer();
 diff --git a/assets/tmwd_cdp_bridge/content.js b/assets/tmwd_cdp_bridge/content.js
 --- a/assets/tmwd_cdp_bridge/content.js
@@ -138,7 +138,7 @@ diff --git a/assets/tmwd_cdp_bridge/content.js b/assets/tmwd_cdp_bridge/content.
 diff --git a/ga.py b/ga.py
 --- a/ga.py
 +++ b/ga.py
-@@ -113,0 +114,11 @@ driver = None
+@@ -121,0 +122,11 @@ driver = None
 +NO_BROWSER_TABS_MSG = "浏览器插件已连接，但没有可用网页。请在同一个 Chrome / Edge 里打开一个网页，然后重试。"
 +NO_BROWSER_CONNECTION_MSG = "浏览器当前没有连接。若已安装插件，请打开同一个 Chrome / Edge 的网页后重试；首次使用请先在 Galley 顶部的浏览器控制入口完成设置。"
 +
@@ -150,22 +150,22 @@ diff --git a/ga.py b/ga.py
 +        pass
 +    return NO_BROWSER_CONNECTION_MSG
 +
-@@ -118,2 +129,4 @@ def first_init_driver():
+@@ -126,2 +137,4 @@ def first_init_driver():
 -    for i in range(7):
 -        time.sleep(2)
 +    deadline = time.time() + 12
 +    sess = []
 +    while time.time() < deadline:
 +        time.sleep(1)
-@@ -122 +135,4 @@ def first_init_driver():
+@@ -130 +143,4 @@ def first_init_driver():
 -        if i == 4: webbrowser.open("https://example.com")
 +        try:
 +            if driver.get_status().get('extension_connected'): break
 +        except Exception:
 +            pass
-@@ -133 +149 @@ def web_scan(tabs_only=False, switch_tab_id=None, text_only=False, maxlen=35000)
+@@ -141 +157 @@ def web_scan(tabs_only=False, switch_tab_id=None, text_only=False, maxlen=35000)
 -            return {"status": "error", "msg": "没有可用的浏览器标签页，查L3记忆分析原因。"}
 +            return {"status": "error", "msg": browser_control_empty_msg()}
-@@ -179 +195 @@ def web_execute_js(script, switch_tab_id=None, no_monitor=False):
+@@ -189 +205 @@ def web_execute_js(script, switch_tab_id=None, no_monitor=False):
 -        if len(driver.get_all_sessions()) == 0: return {"status": "error", "msg": "没有可用的浏览器标签页，查L3记忆分析原因。"}
 +        if len(driver.get_all_sessions()) == 0: return {"status": "error", "msg": browser_control_empty_msg()}

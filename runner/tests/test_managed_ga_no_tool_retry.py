@@ -109,6 +109,15 @@ def test_a_plain_reply_is_final() -> None:
     assert outcome.next_prompt is None
 
 
+def test_summary_endings_keep_upstreams_incomplete_and_dsml_checks() -> None:
+    summary = "<summary>done</summary>"
+    long_reply = "This is a complete answer. " * 4
+    assert _no_tool(long_reply + summary).next_prompt is None
+    assert _no_tool(long_reply + summary + "\n").next_prompt is None
+    assert _no_tool(long_reply + "DSML" + summary).next_prompt == _RETRY_PROMPT
+    assert _no_tool(summary).next_prompt == "[ERROR] Incomplete response. Regenerate and tooluse."
+
+
 def test_the_third_retry_still_ends_the_run() -> None:
     handler = ga.GenericAgentHandler.__new__(ga.GenericAgentHandler)
     response = SimpleNamespace(content="<foo/>", thinking="")

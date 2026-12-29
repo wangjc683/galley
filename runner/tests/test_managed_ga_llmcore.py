@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import base64
 import copy
-import importlib
+import importlib.util
 import json
-import os
 import platform
 import sys
 import types
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -184,12 +184,8 @@ def test_retry_after_over_cap_error_carries_server_value(
     ]
 
 
-def _exhaust(gen: Any) -> Any:
-    try:
-        while True:
-            next(gen)
-    except StopIteration as e:
-        return e.value
+def _claude_stream(lines: Any) -> Any:
+    return llmcore._parse_claude_sse(lines, stats={})
 
 
 def _sse(*events: dict[str, Any]) -> list[str]:
@@ -233,7 +229,7 @@ def test_native_thinking_streams_in_band_tagged() -> None:
     reasoning into the same stream as the answer. Galley streams it live inside
     <thinking>: the tag opens with the first reasoning text and closes at the
     thinking block's content_block_stop, before the answer."""
-    chunks, _ = _collect(llmcore._parse_claude_sse(_thinking_stream("Let me ", "consider X.")))
+    chunks, _ = _collect(_claude_stream(_thinking_stream("Let me ", "consider X.")))
 
     assert chunks == ["<thinking>Let me ", "consider X.", "</thinking>", "The answer."]
 
@@ -241,7 +237,7 @@ def test_native_thinking_streams_in_band_tagged() -> None:
 def test_native_thinking_still_reaches_returned_content_blocks() -> None:
     """Display-side change only: the returned blocks are exactly what upstream
     returns, so session history and signature handling are untouched."""
-    _, blocks = _collect(llmcore._parse_claude_sse(_thinking_stream("use </thin", "king> tags")))
+    _, blocks = _collect(_claude_stream(_thinking_stream("use </thin", "king> tags")))
 
     assert blocks == [
         {"type": "thinking", "thinking": "use </thinking> tags", "signature": ""},
@@ -254,7 +250,7 @@ def test_native_thinking_neutralizes_literal_closing_tag() -> None:
     reasoning can quote one. A literal '</thinking>' must not close the wrapper
     early and leak the remainder as body text."""
     chunks, _ = _collect(
-        llmcore._parse_claude_sse(
+        _claude_stream(
             _thinking_stream("I should use </thinking> tags. Now the real reasoning.")
         )
     )
@@ -268,25 +264,25 @@ def test_native_thinking_neutralizes_literal_closing_tag() -> None:
 def test_native_thinking_neutralizes_closing_tag_split_across_deltas() -> None:
     """The carry buffer holds back a tail that could still grow into
     '</thinking>' until the next delta decides it."""
-    chunks, _ = _collect(llmcore._parse_claude_sse(_thinking_stream("a </thin", "king> b")))
+    chunks, _ = _collect(_claude_stream(_thinking_stream("a </thin", "king> b")))
 
     assert chunks == ["<thinking>a ", "</ thinking> b", "</thinking>", "The answer."]
 
 
 def test_native_thinking_flushes_held_fragment_at_close() -> None:
-    chunks, _ = _collect(llmcore._parse_claude_sse(_thinking_stream("ends in </think")))
+    chunks, _ = _collect(_claude_stream(_thinking_stream("ends in </think")))
 
     assert chunks == ["<thinking>ends in ", "</think</thinking>", "The answer."]
 
 
 def test_whitespace_only_thinking_emits_nothing() -> None:
-    chunks, _ = _collect(llmcore._parse_claude_sse(_thinking_stream("   \n  ")))
+    chunks, _ = _collect(_claude_stream(_thinking_stream("   \n  ")))
 
     assert chunks == ["The answer."]
 
 
 def test_native_thinking_leading_whitespace_waits_for_text() -> None:
-    chunks, _ = _collect(llmcore._parse_claude_sse(_thinking_stream("  \n", "Hmm")))
+    chunks, _ = _collect(_claude_stream(_thinking_stream("  \n", "Hmm")))
 
     assert chunks == ["<thinking>  \nHmm", "</thinking>", "The answer."]
 
@@ -302,7 +298,7 @@ def test_native_thinking_closes_before_truncation_warning() -> None:
             "delta": {"type": "thinking_delta", "thinking": "partial"},
         },
     )
-    chunks, _ = _collect(llmcore._parse_claude_sse(lines))
+    chunks, _ = _collect(_claude_stream(lines))
 
     assert chunks[:2] == ["<thinking>partial", "</thinking>"]
     assert len(chunks) == 3 and "</thinking>" not in chunks[2]
@@ -318,7 +314,7 @@ def test_native_thinking_closes_before_sse_error_warning() -> None:
         },
         {"type": "error", "error": {"message": "invalid request"}},
     )
-    chunks, _ = _collect(llmcore._parse_claude_sse(lines))
+    chunks, _ = _collect(_claude_stream(lines))
 
     assert chunks == [
         "<thinking>partial",
@@ -333,7 +329,7 @@ def _oai_stream(*deltas: dict[str, Any], done: bool = True) -> list[str]:
 
 
 def _parse_oai(lines: Any) -> tuple[list[str], Any]:
-    return _collect(llmcore._parse_openai_sse(lines, "chat_completions"))
+    return _collect(llmcore._parse_openai_sse(lines, "chat_completions", stats={}))
 
 
 def test_chat_completions_reasoning_closes_before_first_content() -> None:
@@ -366,7 +362,7 @@ def test_chat_completions_reasoning_closes_at_first_tool_call_delta() -> None:
             consumed.append(i)
             yield line
 
-    gen = llmcore._parse_openai_sse(lines(), "chat_completions")
+    gen = llmcore._parse_openai_sse(lines(), "chat_completions", stats={})
     assert next(gen) == "<thinking>Plan."
     assert next(gen) == "</thinking>"
     # Closed while handling the first tool_calls line, not at stream end.
@@ -415,43 +411,7 @@ def test_chat_completions_whitespace_only_reasoning_emits_nothing() -> None:
     ]
 
 
-def test_native_tool_client_keeps_non_text_image_blocks(tmp_path: Path) -> None:
-    class FakeBackend:
-        def __init__(self) -> None:
-            self.history: list[dict[str, Any]] = []
-            self.name = "fake"
-            self.model = "fake-model"
-            self.merged: dict[str, Any] | None = None
-
-        def ask(self, merged: dict[str, Any]) -> Any:
-            self.merged = merged
-            if False:
-                yield ""
-            return llmcore.MockResponse("", "ok", [], "{}")
-
-    backend = FakeBackend()
-    client = llmcore.NativeToolClient(backend)
-    client.log_path = str(tmp_path / "llm.log")
-    image_block = {
-        "type": "image",
-        "source": {"type": "base64", "media_type": "image/png", "data": "aA=="},
-    }
-
-    _exhaust(
-        client.chat(
-            [
-                {
-                    "role": "user",
-                    "content": [{"type": "text", "text": "   "}, image_block],
-                }
-            ]
-        )
-    )
-
-    assert backend.merged == {"role": "user", "content": [image_block]}
-
-
-def test_agentmain_image_content_blocks_encodes_local_images(
+def test_managed_im_turn_owns_only_its_own_display_queue(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -464,28 +424,35 @@ def test_agentmain_image_content_blocks_encodes_local_images(
     hooks_typed.discover_and_load = lambda: None
     monkeypatch.setitem(sys.modules, "plugins", plugins_stub)
     monkeypatch.setitem(sys.modules, "plugins.hooks", hooks_stub)
-    sys.modules.pop("agentmain", None)
-    previous_dont_write_bytecode = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        agentmain = importlib.import_module("agentmain")
-    finally:
-        sys.dont_write_bytecode = previous_dont_write_bytecode
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec = importlib.util.spec_from_file_location("agentmain_im", _MANAGED_GA_CODE / "agentmain.py")
+    assert spec is not None and spec.loader is not None
+    agentmain = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agentmain)
 
-    image_path = tmp_path / "paste.webp"
-    image_path.write_bytes(b"image-bytes")
+    # IM frontends key ask_user and /stop by the display queue of the
+    # active turn. A reporter on the same agent must own a different queue.
+    monkeypatch.setattr(llmcore.mykeys_store, "snapshot", lambda: ({}, 0))
+    monkeypatch.setattr(agentmain, "get_system_prompt", lambda: "")
+    agent = agentmain.GenericAgent()
+    agent.llmclient = types.SimpleNamespace(backend=types.SimpleNamespace())
+    owners: list[Any] = []
 
-    blocks = agentmain.image_content_blocks("look", [os.fspath(image_path)])
+    def reply(*_args: Any, **_kwargs: Any) -> Any:
+        owners.append(agent._current_queue)
+        yield {"turn": 1}
+        yield "ok"
 
-    assert blocks[0] == {"type": "text", "text": "look"}
-    assert blocks[1] == {
-        "type": "image",
-        "source": {
-            "type": "base64",
-            "media_type": "image/webp",
-            "data": "aW1hZ2UtYnl0ZXM=",
-        },
-    }
+    monkeypatch.setattr(agentmain, "agent_runner_loop", reply)
+    user = agent.put_task("hello", source="wechat")
+    reporter = agent.put_task("progress", source="galley_reporter")
+    assert agent.put_task("loop", source="loop", with_queue=False) is None
+    agent.task_queue.put("stop")
+    agent.run()
+
+    assert owners == [user, reporter, None]
+    assert user.get_nowait()["done"] == reporter.get_nowait()["done"] == "ok"
+    assert all(task["done"] for task in agent.all_outputs)
 
 
 def test_managed_mykey_loader_serves_env_config_and_never_reloads(
@@ -560,6 +527,9 @@ class _FakeHTTPResponse:
     def iter_lines(self, *_args: object, **_kwargs: object) -> Any:
         return iter(self._lines)
 
+    def json(self) -> Any:
+        return json.loads(self.text)
+
 
 class _FakeNetwork:
     """Serves the queued responses in order (the last one repeats), each
@@ -572,8 +542,8 @@ class _FakeNetwork:
         self.posts: list[dict[str, Any]] = []
         self.gets: list[str] = []
 
-    def post(self, url: str, headers: Any = None, json: Any = None, **_kw: Any) -> Any:
-        self.posts.append({"url": url, "headers": dict(headers or {}), "payload": json})
+    def post(self, url: str, *, headers: Any, data: bytes, **_kw: Any) -> Any:
+        self.posts.append({"url": url, "headers": dict(headers), "payload": json.loads(data)})
         r = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
         return _FakeHTTPResponse(r.status_code, r.text, tuple(r._lines))
 
@@ -1247,12 +1217,15 @@ class _Counted:
 
 
 _PROTOCOLS: dict[str, tuple[Any, Any]] = {
-    "responses": (_responses_lines, lambda ls: llmcore._parse_openai_sse(ls, "responses")),
+    "responses": (
+        _responses_lines,
+        lambda ls: llmcore._parse_openai_sse(ls, "responses", stats={}),
+    ),
     "chat_completions": (
         _chat_lines,
-        lambda ls: llmcore._parse_openai_sse(ls, "chat_completions"),
+        lambda ls: llmcore._parse_openai_sse(ls, "chat_completions", stats={}),
     ),
-    "claude": (_claude_lines, llmcore._parse_claude_sse),
+    "claude": (_claude_lines, _claude_stream),
 }
 
 
@@ -1356,8 +1329,8 @@ def test_whitespace_runaway_cut_on_the_plan_backend_responses_stream(
     """The 10-21 route: Sign in with ChatGPT, Responses API, no output cap."""
     resp = _StreamedResponse(_responses_lines((_OPENING, *_WS_RUNAWAY)))
     posts = _serve_once(monkeypatch, resp)
-    usage: list[Any] = []
-    monkeypatch.setattr(llmcore, "_record_usage", lambda u, _mode: usage.append(u))
+    record = Mock(wraps=llmcore._record_usage)
+    monkeypatch.setattr(llmcore, "_record_usage", record)
 
     sess, chunks, response = _ask_native_oai(
         {"apibase": "https://api.example.test/v1", "api_mode": "responses", "codex_backend": True}
@@ -1366,7 +1339,7 @@ def test_whitespace_runaway_cut_on_the_plan_backend_responses_stream(
     assert len(posts) == 1
     _assert_cut(sess, chunks, response, _OPENING, resp, before=3)
     # `response.completed` was never read: no usage is recorded, none made up.
-    assert usage == []
+    record.assert_not_called()
 
 
 def test_whitespace_runaway_cut_on_a_chat_completions_stream(
@@ -1388,7 +1361,7 @@ def test_whitespace_runaway_cut_on_a_chat_completions_stream(
 def test_whitespace_runaway_cut_on_a_claude_stream() -> None:
     lines = _Counted(_claude_lines((_OPENING, *_WS_RUNAWAY)))
 
-    chunks, blocks = _collect(llmcore._parse_claude_sse(iter(lines)))
+    chunks, blocks = _collect(_claude_stream(iter(lines)))
 
     assert lines.read == 6 + _WS_PIECES_TO_TRIP
     assert chunks == [_SUMMARY, "\n\n" + _ARGS_MARKER]
@@ -1441,7 +1414,14 @@ def _serve_timed(
     usage: list[Any] = []
     # GA ea8f75b: the Chat stream records its usage once, after the stream,
     # with None when no usage event came; `_record_usage` returns on that.
-    monkeypatch.setattr(llmcore, "_record_usage", lambda u, _mode: usage.append(u) if u else None)
+    original = llmcore._record_usage
+
+    def record(event: Any, mode: str) -> Any:
+        if event:
+            usage.append(event)
+        return original(event, mode)
+
+    monkeypatch.setattr(llmcore, "_record_usage", record)
     return resp, posts, usage
 
 
@@ -2506,6 +2486,35 @@ def _step(client: Any, content: Any, tool_results: Any = None) -> Any:
 _FILE_TEXT = [{"tool_use_id": "call_1", "content": "file text"}]
 
 
+def test_title_and_btw_leave_the_main_turns_usage_and_history_intact(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from runner.ga_session import GaSession
+
+    # Other suites may have loaded a different frontends package.
+    spec = importlib.util.spec_from_file_location(
+        "managed_btw", _MANAGED_GA_CODE / "frontends/btw_cmd.py"
+    )
+    assert spec is not None and spec.loader is not None
+    btw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(btw)
+    net = _install_network(monkeypatch, _OAI_OK)
+    client = _gemini_client()
+    agent = types.SimpleNamespace(llmclient=client)
+    _step(client, "main question")
+    history = copy.deepcopy(client.backend.history)
+    stats = dict(client.backend.stats)
+
+    assert GaSession(agent).side_ask("title please", deadline=9e12) == "ok"
+    assert "ok" in btw.handle_frontend_command(agent, "/btw how far?")
+
+    assert len(net.posts) == 3
+    assert "main question" not in json.dumps(net.posts[1]["payload"])
+    assert "main question" in json.dumps(net.posts[2]["payload"])
+    assert client.backend.history == history
+    assert client.backend.stats == stats
+
+
 def _sent_signatures(post: dict[str, Any]) -> list[Any]:
     return [
         ((tc.get("extra_content") or {}).get("google") or {}).get("thought_signature")
@@ -2609,8 +2618,8 @@ def test_a_history_core_loads_has_no_tool_call_to_sign(
 def test_a_chat_streams_usage_is_recorded_once_with_the_last_value(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls: list[tuple[Any, str]] = []
-    monkeypatch.setattr(llmcore, "_record_usage", lambda u, mode: calls.append((u, mode)))
+    record = Mock(wraps=llmcore._record_usage)
+    monkeypatch.setattr(llmcore, "_record_usage", record)
     early = {"prompt_tokens": 10, "completion_tokens": 1}
     final = {"prompt_tokens": 10, "completion_tokens": 7}
     lines = [
@@ -2622,4 +2631,4 @@ def test_a_chat_streams_usage_is_recorded_once_with_the_last_value(
 
     _parse_oai(lines)
 
-    assert calls == [(final, "chat_completions")]
+    record.assert_called_once_with(final, "chat_completions")

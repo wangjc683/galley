@@ -188,6 +188,20 @@ def test_side_ask_streams_raw_ask_without_touching_history() -> None:
     assert backend.history == [{"role": "user", "content": "x"}]
 
 
+def test_side_ask_keeps_request_stats_separate_from_the_main_session() -> None:
+    def raw_ask(wire: Any, stats: dict[str, int] | None = None) -> Any:
+        # Mirror GA's default when a caller omits request-local stats.
+        if stats is None:
+            stats = backend.stats = {}
+        stats["out"] = 1
+        yield "title"
+
+    backend = NativeClaudeSession(stats={"out": 73}, raw_ask=raw_ask)
+    ga = GaSession(_agent_with_backend(backend))
+    assert ga.side_ask("q", deadline=9e12) == "title"
+    assert backend.stats == {"out": 73}
+
+
 def test_side_ask_prefers_make_messages_when_available() -> None:
     def make_messages(msgs: Any) -> Any:
         return [{"converted": True, "count": len(msgs)}]
@@ -339,8 +353,7 @@ def test_disarm_removes_an_uncalled_wrapper(tmp_path: Path) -> None:
 def test_arm_does_not_duplicate_when_an_image_block_is_present(
     tmp_path: Path,
 ) -> None:
-    """Future-proofing: if upstream run() ever consumes put_task(images=)
-    itself, the first message already carries the blocks."""
+    """Another integration may already have supplied inline image blocks."""
     backend = _AskBackend()
     agent = SimpleNamespace(llmclient=NativeToolClient(backend=backend))
     GaSession(agent).arm_image_delivery([_png(tmp_path)])

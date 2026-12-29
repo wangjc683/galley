@@ -52,6 +52,7 @@ Application Support/app.galley/
     sop/                      # vestigial: created but GA never reads it
     skills/                   # vestigial: created but GA never reads it
     temp/                     # engine scratch: code_run cwd, reflect logs
+      .ga_images/             # image and audio snapshots, keyed by content hash
       model_responses/        # LLM call logs; pruned at startup (30 d / 500 MB)
     im/reference/             # Galley-owned: Supervisor SOP copy, rewritten at each IM start
     assistant/reference/manual/  # Galley-owned: assistant manual, one file per part, rewritten at each main chat spawn
@@ -104,6 +105,14 @@ Application Support/app.galley/
 > happens to be consolidating memory while the reset runs, it can write part of
 > the old memory back into the new directory; the UI does not mention this.
 > Upgrades still never overwrite `memory/`; they only copy missing seed files.
+
+Since GA baseline `8e033ef`, `ga_media` caches normalized media under
+`temp/.ga_images/` (managed patch `0001`). This is a shared engine cache.
+Deleting a conversation does not immediately purge its snapshots. Upstream
+occasionally prunes files unused for over 90 days when writing snapshots.
+That is separate from log retention. Restore rebuilds image references
+from the attachment paths Galley already stores. Attach delivers images
+in memory and bypasses this cache.
 
 Initial setup may seed default state only when the target file or directory is
 missing. Existing state must not be overwritten:

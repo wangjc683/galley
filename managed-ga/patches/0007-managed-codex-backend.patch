@@ -4,13 +4,13 @@ diff --git a/llmcore.py b/llmcore.py
 @@ -1 +1 @@
 -import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, platform
 +import os, json, re, time, requests, sys, threading, urllib3, base64, importlib, uuid, pathlib, copy, platform, socket
-@@ -515,0 +516,3 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+@@ -565,0 +566,3 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn, stats=None, **pars
 +                    plan_err = _chatgpt_plan_http_error(sess, r)  # Galley: (retryable, message) for a known ChatGPT plan error.code
 +                    if plan_err and not plan_err[0]:  # terminal plan errors never retry (GA retries 429)
 +                        err = f"!!!Error: HTTP {r.status_code}: {plan_err[1]}"; yield err; return [{"type": "text", "text": err}]
-@@ -522,0 +526 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+@@ -572,0 +576 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn, stats=None, **pars
 +                    if plan_err: body = plan_err[1]
-@@ -557,0 +562,112 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn):
+@@ -607,0 +612,112 @@ def _stream_with_retry(sess, url, headers, payload, parse_fn, stats=None, **pars
 +def _galley_codex_access_token(sess, min_wait=30):
 +    """Core's current access token for this model, over Galley's credential IPC. Waits at least `min_wait` s: Core first refreshes a token near expiry, and its refresh may take its whole 20 s HTTP timeout."""
 +    ipc = getattr(sess, 'galley_credential_ipc', None)
@@ -102,7 +102,7 @@ diff --git a/llmcore.py b/llmcore.py
 +    found = _chatgpt_plan_error(err)
 +    return (usage or {}, found) if found else None
 +
-+def _chatgpt_plan_parse_sse(resp_lines, api_mode):
++def _chatgpt_plan_parse_sse(resp_lines, api_mode, *, stats, gemini=False):
 +    """_parse_openai_sse, except that a plan error event ends the stream by its code: a retryable
 +    one raises ConnectionError into _stream_with_retry's backoff, a terminal one becomes the
 +    !!!Error text without passing the overload heuristic (which would retry it)."""
@@ -112,10 +112,10 @@ diff --git a/llmcore.py b/llmcore.py
 +            hit = _chatgpt_plan_sse_error(line)
 +            if hit: found.append(hit); return
 +            yield line
-+    blocks = yield from _parse_openai_sse(lines(), api_mode)
++    blocks = yield from _parse_openai_sse(lines(), api_mode, gemini, stats=stats)
 +    if not found: return blocks
 +    usage, (retryable, text) = found[0]
-+    _record_usage(usage, api_mode)
++    stats.update(_record_usage(usage, api_mode))
 +    if retryable: raise requests.ConnectionError(text)
 +    err = f"!!!Error: {text}"; yield err
 +    tb = next((b for b in blocks if b.get("type") == "text"), None)
@@ -123,27 +123,27 @@ diff --git a/llmcore.py b/llmcore.py
 +    else: blocks.insert(sum(1 for b in blocks if b.get("type") == "thinking"), {"type": "text", "text": err})
 +    return blocks
 +
-@@ -560,0 +677 @@ def _codex_client_metadata(sess, model, headers):
+@@ -610,0 +727 @@ def _codex_client_metadata(sess, model, headers):
 +    if getattr(sess, 'codex_backend', False): return {"x-codex-window-id": wid, "x-codex-installation-id": iid}  # Galley (Sign in with ChatGPT): the request it was verified with, no Codex CLI fingerprint headers or turn metadata
-@@ -579,0 +697,2 @@ def _openai_stream(sess, messages, gemini=False):
+@@ -629,0 +747,2 @@ def _openai_stream(sess, messages, gemini=False, stats=None):
 +    if getattr(sess, 'codex_backend', False):  # Galley (Sign in with ChatGPT): Core's access token, Galley's own UA, no originator
 +        headers["Authorization"] = f"Bearer {_galley_codex_access_token(sess)}"; headers.pop('originator', None); headers["User-Agent"] = _chatgpt_plan_user_agent(); headers["session_id"] = _RESP_CACHE_KEY
-@@ -581 +700 @@ def _openai_stream(sess, messages, gemini=False):
+@@ -631 +750 @@ def _openai_stream(sess, messages, gemini=False, stats=None):
 -        url = auto_make_url(sess.api_base, "responses")
 +        url = f"{sess.api_base.rstrip('/')}/responses" if getattr(sess, 'codex_backend', False) else auto_make_url(sess.api_base, "responses")
-@@ -586 +705 @@ def _openai_stream(sess, messages, gemini=False):
+@@ -636 +755 @@ def _openai_stream(sess, messages, gemini=False, stats=None):
 -        if sess.max_tokens: payload["max_output_tokens"] = sess.max_tokens
 +        if sess.max_tokens and not getattr(sess, 'codex_backend', False): payload["max_output_tokens"] = sess.max_tokens
-@@ -599,0 +719 @@ def _openai_stream(sess, messages, gemini=False):
-+    if getattr(sess, 'codex_backend', False): parse_fn = lambda r: _chatgpt_plan_parse_sse(r.iter_lines(), api_mode)
-@@ -701,0 +822,4 @@ class BaseSession:
+@@ -649,0 +769 @@ def _openai_stream(sess, messages, gemini=False, stats=None):
++    if getattr(sess, "codex_backend", False): parse = _chatgpt_plan_parse_sse
+@@ -755,0 +876,4 @@ class BaseSession:
 +        self.codex_backend = bool(cfg.get('codex_backend'))
 +        self.galley_api_key_ref = cfg.get('galley_api_key_ref') or ''
 +        ipc = cfg.get('galley_credential_ipc')
 +        self.galley_credential_ipc = ipc if isinstance(ipc, dict) else None
-@@ -719 +843 @@ class BaseSession:
+@@ -774 +898 @@ class BaseSession:
 -        self.stream = cfg.get('stream', True)
 +        self.stream = True if self.codex_backend else cfg.get('stream', True)
-@@ -727,0 +852,2 @@ class BaseSession:
+@@ -782,0 +907,2 @@ class BaseSession:
 +        if self.codex_backend and self.reasoning_effort == 'minimal':
 +            self.reasoning_effort = 'medium'

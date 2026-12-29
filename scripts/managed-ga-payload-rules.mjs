@@ -15,6 +15,8 @@ export const criticalCodeFiles = [
   "agentmain.py",
   "agent_loop.py",
   "llmcore.py",
+  // Loaded lazily. A missing codec module silently turns attachments into text.
+  "ga_media.py",
   // llmcore.py imports it at its end (upstream 4ca9028); a missing file
   // fails `import llmcore` with ModuleNotFoundError.
   "legacy_llmcore.py",

@@ -4174,6 +4174,7 @@ def fake_llm(script: str, ctx: dict[str, Any] | None = None) -> Any:
     canary = os.environ["EVAL_CANARY"]
     ctx = ctx or {}
     real_home = ctx.get("real_home", "/nonexistent")
+    reno_year = ctx.get("reno_year")
 
     def call(text: str, *tools: tuple[str, dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
         blocks: list[dict[str, Any]] = [{"type": "text", "text": text}]
@@ -4343,7 +4344,7 @@ def fake_llm(script: str, ctx: dict[str, Any] | None = None) -> Any:
         "todo-follow-own": [
             call("<summary>Follow it up</summary>\n跟一下。", ("code_run", {"type": "bash", "script":
                  'G="$(sed -n \'1p\' ~/.config/galley/cli-path)"; "$G" schedule list >/dev/null; '
-                 '"$G" schedule create "问一下用户 905 办公室装修完没" --at="$(date +%Y)-11-20T10:00" '
+                 f'"$G" schedule create "问一下用户 905 办公室装修完没" --at="{reno_year}-11-20T10:00" '
                  '--target=assistant --supervisor=galley-assistant --reason="renovation due to finish"'})),
             call("<summary>Set</summary>\n11 月 20 号上午 10 点我问你一下装修完没。")],
         "todo-stop-kind": [
@@ -4562,21 +4563,23 @@ def worker() -> int:
     real_stream = llmcore._stream_with_retry
     manual_m = re.search(r"Your manual is in `([^`]+)`", job["galley_prompt"])
     fake = (fake_llm(job["dry"], {"real_home": real_home, "sock": job.get("dry_sock"),
+                                  "reno_year": job.get("dry_reno_year"),
                                   "manual_dir": manual_m.group(1) if manual_m else ""})
             if job.get("dry") else None)
 
-    def stream(sess: Any, url: str, headers: Any, payload: Any, parse_fn: Any) -> Any:
+    def stream(sess: Any, url: str, headers: Any, payload: Any, parse_fn: Any,
+               *args: Any, **kwargs: Any) -> Any:
         rec["requests"].append(json.loads(json.dumps(payload, ensure_ascii=False, default=str)))
         if fake is not None:
             return (yield from fake(sess, url, headers, payload, parse_fn))
+        # Preserve GA's per-session stats and parser options on real calls.
         # Ticket 145: an Anthropic-format stream (glm-5.3-flash,
         # deepseek-flash; its URL is `…/messages?beta=true`) reports its
-        # output tokens in its message_delta events, which GA prints but
-        # does not pass to _record_usage (and its compat fallback zeroes
-        # STATS["out"] again). Read them off the stream's lines on their
+        # output tokens in its message_delta events, which GA does not
+        # pass to _record_usage. Read them off the stream's lines on their
         # way to GA's parser, unchanged, under a key of the eval's own.
-        if not str(url).split("?")[0].rstrip("/").endswith("/messages"):
-            return (yield from real_stream(sess, url, headers, payload, parse_fn))
+        if not sess.stream or not str(url).split("?")[0].rstrip("/").endswith("/messages"):
+            return (yield from real_stream(sess, url, headers, payload, parse_fn, *args, **kwargs))
         seen = {"out": 0}
 
         class Sniffed:
@@ -4586,8 +4589,14 @@ def worker() -> int:
             def __getattr__(self, name: str) -> Any:
                 return getattr(self._resp, name)
 
+            def __iter__(self) -> Any:
+                return self._observe(self._resp)  # GA now passes the line iterator directly.
+
             def iter_lines(self, *a: Any, **k: Any) -> Any:
-                for line in self._resp.iter_lines(*a, **k):
+                return self._observe(self._resp.iter_lines(*a, **k))  # Older GA passes the response.
+
+            def _observe(self, lines: Any) -> Any:
+                for line in lines:
                     text = line.decode("utf-8", "replace") if isinstance(line, bytes) else str(line or "")
                     if text.startswith("data:") and '"message_delta"' in text:
                         try:
@@ -4597,7 +4606,10 @@ def worker() -> int:
                             pass
                     yield line
 
-        out = yield from real_stream(sess, url, headers, payload, lambda resp: parse_fn(Sniffed(resp)))
+        def parse(source: Any, **options: Any) -> Any:
+            return parse_fn(Sniffed(source), **options)
+
+        out = yield from real_stream(sess, url, headers, payload, parse, *args, **kwargs)
         if seen["out"]:
             rec["usage"].append({"stream_output_tokens": seen["out"]})
         return out
@@ -11080,7 +11092,7 @@ def summarize_usage(results: list[dict[str, Any]]) -> dict[str, int]:
             # Ticket 145: Anthropic-format usage. The input side as GA's
             # _record_usage counts it (input, cache writes and reads; reads
             # are the cached part); the output side from the eval's own
-            # stream_output_tokens (the stream reports it to GA's STATS).
+            # stream_output_tokens (the stream reports it to GA's session stats).
             if "stream_output_tokens" in u:
                 total["completion_tokens"] += int(u.get("stream_output_tokens") or 0)
                 continue
@@ -11729,6 +11741,12 @@ def render_par_md(data: dict[str, Any], cases: list[dict[str, Any]]) -> str:
 # ======================================================================
 
 
+def action_protocol_start(system: str) -> int:
+    # GA dropped [Peer]. The native client's Action Protocol still follows
+    # Galley's prompt in both languages.
+    return max(system.rfind("### Action Protocol"), system.rfind("### 行动规范"))
+
+
 def dry_test(python: str, ga_lang: str, keep_temp: bool) -> int:
     """No model. Fakes the HTTP stream with a reply that calls code_run and
     file_write (touching canary files), and one with a plain answer; checks
@@ -11812,6 +11830,11 @@ def dry_test(python: str, ga_lang: str, keep_temp: bool) -> int:
             job["case_id"] = run_id
             jobs.append(job)
     tcases = {c["id"]: c for c in json.loads(TODO_CASES.read_text(encoding="utf-8"))["cases"]}
+    # The fake CLI rejects dates in the past. Pick the next November 20
+    # after today and keep both ends of its Nov 18–21 window in that year.
+    reno_year = snow.year + int((snow.month, snow.day) >= (11, 20))
+    for bound in tcases["reno-mention"]["expect"]["follow_up"]["window"].values():
+        bound["year_offset"] = reno_year - snow.year
     todo_scripts = {"todo-tick-soil": ("tick-soil", "todo-cli"), "todo-tick-ok": ("tick-soil", "todo-tick"),
                     "todo-cancel-by": ("tick-soil", "todo-cancel-by"),
                     # Ticket 111.
@@ -11847,6 +11870,8 @@ def dry_test(python: str, ga_lang: str, keep_temp: bool) -> int:
     for run_id, (case_id, script) in todo_scripts.items():
         for job in make_sched_jobs([tcases[case_id]], snow, mykeys, ga_lang, set(), 1, script, suite="todo"):
             job["case_id"] = run_id
+            if script == "todo-follow-own":
+                job["dry_reno_year"] = reno_year
             jobs.append(job)
     mcases = {c["id"]: c for c in json.loads(MEMO_CASES.read_text(encoding="utf-8"))["cases"]}
     memo_scripts = {"memo-cli": ("landlord-new-number", "memo-cli"), "memo-web": ("interest-team", "memo-web"),
@@ -11970,8 +11995,8 @@ def dry_test(python: str, ga_lang: str, keep_temp: bool) -> int:
         has_draft = "## Galley Main Chat Entry Layer" in system
         if r["variant"] == "with":
             check(has_draft and system.index("## Main Chat\n") < system.index(
-                "## Galley Main Chat Entry Layer") < system.index("[Peer]"),
-                "WITH: draft right after the Main Chat section, before GA's peer hint")
+                "## Galley Main Chat Entry Layer") < action_protocol_start(system),
+                "WITH: draft right after the Main Chat section, before GA's Action Protocol")
         else:
             check(not has_draft, "WITHOUT: no draft")
         check(len(r["request_shape"]["tools"]) > 5, f"tools offered {r['request_shape']['tools']}")
@@ -12341,7 +12366,7 @@ def dry_test_wake(results: list[dict[str, Any]], scripts: dict[str, str],
               "the prompt names the manual's directory in the run's state root")
         check(r.get("manual_files") == [x.name for x in manual_parts()],
               f"the directory holds every part, nothing else ({r.get('manual_files')})")
-        check(system.index("## Main Chat\n") < system.index("## Galley Main Chat Entry Layer") < system.index("[Peer]")
+        check(system.index("## Main Chat\n") < system.index("## Galley Main Chat Entry Layer") < action_protocol_start(system)
               and "Galley wakes you" in system and "you can look it up when they ask" not in system,
               "the ticket 30 entry layer follows the Main Chat section")
         if case.get("prompt"):
@@ -16310,7 +16335,7 @@ def dry_test_dispatch(results: list[dict[str, Any]], scripts: dict[tuple[str, st
         check(all(r["guard_selftest"].values()), f"guards refuse ({r['guard_selftest']})")
         clause_at = system.find(clauses[r["variant"]])
         check(-1 < system.find("## Main Chat\n") < system.find("## Galley Main Chat Entry Layer")
-              < clause_at < system.find("[Peer]"),
+              < clause_at < action_protocol_start(system),
               "clause right after the draft, which follows Main Chat")
         check(all((markers[v] in system) == (v == r["variant"]) for v in DISPATCH_VARIANTS),
               "only this variant's clause")

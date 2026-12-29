@@ -424,9 +424,9 @@
   padding: 2px 10px 2px;
   border-top: 1px solid transparent;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
-  gap: 0;
+  gap: 4px;
 }
 
 .ga-settings-btn {
@@ -452,13 +452,19 @@
 .ga-session-section { padding-inline:0; }
 .ga-session-section > .ga-session-list,.ga-remote-list > div:not(.ga-section-header) { margin-inline:10px; }
 .ga-remote-list { margin-block:8px 2px; }
+.ga-remote-machine-row { display:flex; align-items:center; }
+.ga-remote-machine-row .ga-remote-machine { flex:1; min-width:0; }
+.ga-remote-add { border:0; border-radius:4px; background:transparent; color:var(--ui-text-tertiary); font-size:1rem; cursor:pointer; min-width:26px; }
+.ga-remote-add:hover { color:var(--foreground); }
+.ga-remote-add:disabled { opacity:.5; }
 .ga-remote-machine { display:flex; align-items:center; gap:6px; width:100%; padding:6px 8px; border:0; background:transparent; color:var(--ui-text-tertiary); font:inherit; font-size:0.72rem; text-align:start; cursor:pointer; }
 .ga-remote-machine span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ga-remote-machine:hover { color:var(--foreground); }
 .ga-remote-list .ga-session-content,.ga-remote-list .ga-session-item:hover .ga-session-content { padding-inline:20px 8px; }
 .ga-remote-thread { height:100%; width:100%; min-height:0; display:flex; flex-direction:column; color:var(--foreground); }
 .ga-remote-thread header { display:flex; flex-direction:column; gap:3px; padding:10px 20px; border-bottom:1px solid var(--ui-stroke-tertiary); }
-.ga-remote-thread header strong { font-weight:600; font-size:0.875rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ga-remote-thread header strong { font-weight:600; font-size:0.875rem; }
+.ga-remote-thread header :is(strong,small) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ga-remote-thread small,.ga-remote-scroll-content > p { color:var(--ui-text-tertiary); font-size:0.75rem; }
 .ga-remote-scroll { min-height:0; overflow:auto; flex:1; padding:20px 16px; }
 .ga-remote-scroll article,.ga-remote-scroll-content > p { max-width:var(--composer-width,48.75rem); margin:0 auto 24px; }
@@ -479,6 +485,10 @@
 .ga-step-markdown :is(th,td) { border:1px solid var(--ui-stroke-tertiary); padding:4px 8px; }
 .ga-remote-compose { position:relative; width:min(var(--composer-width,48.75rem),calc(100% - 2rem)); margin:0 auto 1rem; }
 .ga-remote-compose [data-slot="composer-surface"] { --composer-control-size:1.5rem; padding-block:.3125rem; }
+.ga-remote-compose button.ga-suggest[aria-pressed=true] { color:var(--semi-color-success,#16a34a); background:#16a34a18; border-radius:.375rem; }
+.ga-remote-compose .ga-suggest { font:inherit; font-size:.75rem; color:var(--ui-text-secondary); background:transparent; border:0; border-radius:.375rem; padding:.25rem; cursor:pointer; }
+.ga-remote-compose .ga-suggest:hover:not(:disabled) { background:var(--semi-color-fill-0); }
+.ga-remote-compose .ga-suggest:disabled { opacity:.5; cursor:default; }
 .ga-remote-compose textarea { min-width:0; min-height:2rem; box-sizing:border-box; resize:none; }
 .ga-remote-compose [data-slot="composer-toolbar"] { margin-top:0; padding-top:.125rem; }
 .ga-remote-compose [data-slot="composer-toolbar-right"] { min-width:0; max-width:100%; }

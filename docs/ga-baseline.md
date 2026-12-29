@@ -18,15 +18,42 @@ audited against.
 
 ## Current Baseline
 
-Locked commit: `9c63ffa5e7b089287ffde59c21506eddab5217e2`
+Locked commit: `8e033ef269b2adc33a76081fc7d9ee60e124b88f`
 
-- Tree hash: `0530adefd91ca7833812f261506fce8baa661d48`
+- Tree hash: `98ce717a66760e62a8971905edeb8f0d6b5cfdfd`
 - Source: `lsdefine/GenericAgent` upstream `main`
-- Date audited: 2026-12-07
-- Shipped in: `v0.7.13` (2026-12-07)
-- Note: "current baseline" = latest **audited** commit. What a released
-  build actually **ships** can lag one release behind — see
-  [project status](./project-status.md) for the shipped baseline.
+- Date audited: 2026-12-29
+- Shipped in: pending. The [published build](./project-status.md) remains
+  `v0.7.13` with `9c63ffa`.
+- Previous baseline: `9c63ffa5e7b089287ffde59c21506eddab5217e2`
+  (tree `0530adefd91ca7833812f261506fce8baa661d48`, audited 2026-12-07).
+- Delta (`9c63ffa..8e033ef`), 74 commits including one merge, 76 files,
+  +2158 / −7308. Upstream removed 21 files under `frontends/tests/`,
+  accounting for 6079 deleted lines. The upstream dependency list is unchanged.
+- [Upgrade notes and verification](./devlog/2026-12-29-ga-upstream-upgrade-9c63ffa-to-8e033ef.md)
+
+New in the `9c63ffa` → `8e033ef` range
+
+- Native image and audio references, with on-demand expansion. Galley
+  retires `0008` and uses native image input and restore in managed mode.
+  Patch `0001` roots media snapshots and the optional Live panel in managed
+  state. Attach keeps delivery in memory (item 12).
+- The queue became optional and upstream removed `_current_queue`. The
+  four managed IM adapters still need that identity for an interrupt
+  or a stop, restored by `0038` (item 15). The stack stays at 35 patches.
+- Usage, timing and compression now belong to each session. The probe
+  follows the new parser contract (item 25 below), and side requests
+  supply isolated statistics where supported. Replayed `0037` preserves
+  upstream's new `</summary>` exception alongside Galley's tags (item 28).
+- The fixed capability index now lives in assets. User L1 stays in state,
+  with the first 5,000 characters included in context. The new templates
+  seed only missing files. No migration runs over existing memory.
+- Upstream Suggest and Loop enter through its own frontends. Galley
+  keeps its in-reply Suggest v2.1 prompt. No upstream suggestion client,
+  auto-send loop, Hub or Live recorder starts on the Galley bridge path.
+
+### Previous audit · 2026-12-07 · `9c63ffa`
+
 - Previous baseline: `d66509bf09f6dd356704a257744a1d7ff899f8f9`
   (tree `009430679a2d3587a4b7ffd51fda89df92fa7bbe`, audited 2026-11-03,
   shipped `v0.7.6` … `v0.7.12`)
@@ -1401,17 +1428,20 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     it). `GaSession.side_ask` reads the return value so the auto-title
     never contains reasoning (attach-mode bug seen 2026-09-18 with
     glm-5.3-flash: sidebar title "The user wants a short conversation
-    title…").
-12. `llmcore.NativeToolClient.chat` → `self.backend.ask(merged)` with
-    `merged["content"]` a block list, and `NativeClaudeSession.ask(msg)`
-    appending that same dict to `backend.history` (attach-mode image
-    input: `GaSession.arm_image_delivery` wraps `backend.ask` for one
-    call and appends image blocks in place; mirrors upstream
-    `frontends/desktop_bridge.py::_patch_chat_for_images`, upstream
-    `f0d5bc7`, 2026-08-23). Also re-check that upstream `run()` still
-    ignores `task["images"]` — the day it consumes them, drop managed
-    patch `0008` and this wrapper together (the wrapper already skips a
-    message that carries an image block, so the transition is safe).
+    title…"). For `raw_ask` implementations accepting `stats`, pass a
+    fresh dictionary to keep title usage separate from the main turn.
+12. Image inputs. In managed mode, `agentmain.run` now consumes
+    `put_task(images=)` through `llmcore.media_block` and `ga_media.snapshot`.
+    Restore uses the same path once per distinct file. History holds
+    `image_ref` until `_fix_messages` expands it. Include `ga_media.cost`
+    in the context estimate. Patch `0001` keeps snapshots in managed state.
+    In attach mode, send an empty image list. Both native `images=` and
+    inline `media=` would write snapshots to the user's checkout.
+    `NativeToolClient.chat` calls `backend.ask(merged)` with a block
+    list after the snapshot step. `GaSession.arm_image_delivery` appends
+    image blocks there in memory for that call only, even for a
+    `MixinSession`. Recheck this order and the no-write guarantee before
+    retiring the wrapper. See `runner/tests/test_managed_ga_images.py`.
 13. `llmclient.backend.reasoning_effort` as a runtime-settable attribute
     (per-session reasoning effort, 2026-09-22): `GaSession.set_reasoning_effort`
     assigns `agent.llmclient.backend.reasoning_effort = v`, which is
@@ -1459,7 +1489,8 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
     "intent": "HUMAN_INTERVENTION", "data": {question, candidates}}}` with
     `tool_calls` alongside (`ga.py` `ask_user` / `turn_end_callback`,
     `agent_loop.py` EXITED branch); (c) `agent._current_queue` pointing at
-    the running task's display queue when the hook fires, and staying on it
+    the running task's display queue when the hook fires (managed patch
+    `0038` since upstream `7070a5d`), and staying on it
     while `agent.is_running` (tgapp, fsapp and the WeChat conversation also
     read the pair to tell a completion-reporter turn from their own task:
     `·· 排队中`, `/stop`); (d)
@@ -1737,7 +1768,7 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
       `thinking_type` / `thinking_budget_tokens`, `api_base`, `proxies`,
       `verify`, and `active_response`, whose `status_code` tells an HTTP
       failure from one that got no answer;
-    - `llmcore._stream_with_retry(sess, url, headers, payload, parse_fn)`,
+    - `llmcore._stream_with_retry(sess, url, headers, payload, parse_fn, stats=None, **parse_kwargs)`,
       swapped for the one call to note the URL and headers (for the model
       list, without sending), and its error chunks
       (`!!!Error: HTTP {code}: {body}`, `!!!Error: {Type}: {e}`,
@@ -1745,7 +1776,7 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
       Core turns into the GUI's wording;
     - `llmcore.NativeToolClient._thinking_prompt()`, the test's only system
       prompt;
-    - `llmcore.STATS` (`inp` / `out`) for the usage it reports;
+    - `sess.stats` (`inp` / `out`) for the usage it reports;
     - `llmcore.auto_make_url` (item 18) and `llmcore.requests` for the
       list's `GET`.
     Re-check on upgrade: run `runner/tests/test_managed_model_probe.py`. It
@@ -1822,7 +1853,8 @@ When auditing a GenericAgent upgrade, focus on these surfaces:
 28. How a reply with no tool call ends (2026-12-07, GA baseline
     `9c63ffa`; managed runtime; managed patch `0037`). Upstream `5d17ade`
     makes `GenericAgentHandler.do_no_tool` retry a final reply whose last 50
-    characters contain `DSML` or that ends in `>`, and Galley asks the model
+    characters contain `DSML` or that ends in `>`. Since `a3ad410` the
+    latter check exempts `</summary>`. Galley asks the model
     to end a final reply in its own tags, which Core then reads:
     `<no-reply/>` (`core/src/turn_persistence/derive.rs`), a `<subtask>`
     block (`core/src/subtask.rs`) and a `<next-suggestion>` block
@@ -2179,7 +2211,7 @@ Current bundled GenericAgent core deps:
 - `bottle`
 - `simple-websocket-server`
 - `aiohttp`
-- `qrcode[pil]` (managed WeChat IM Supervisor)
+- `qrcode[pil]` (managed WeChat IM Supervisor and Pillow for native images)
 - `pycryptodome` (managed WeChat IM Supervisor)
 - `python-dotenv` (common external-GA `mykey.py` compatibility)
 - `lark-oapi` (managed Feishu channel)
