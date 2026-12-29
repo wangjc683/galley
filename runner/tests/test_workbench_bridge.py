@@ -1405,6 +1405,14 @@ def test_extract_next_suggestion_from_final_answer() -> None:
     assert _extract_next_suggestion("<next-suggestion>  </next-suggestion>") is None
 
 
+def test_empty_suggestion_keeps_the_reply_without_a_prefill() -> None:
+    from runner.workbench_bridge import _clean_response_for_display, _extract_next_suggestion
+
+    raw = "明早 8 点提醒你。\n<next-suggestion></next-suggestion>"
+    assert _extract_next_suggestion(raw) is None
+    assert _clean_response_for_display(raw) == "明早 8 点提醒你。"
+
+
 def test_clean_response_strips_next_suggestion_tag() -> None:
     from runner.workbench_bridge import _clean_response_for_display
 

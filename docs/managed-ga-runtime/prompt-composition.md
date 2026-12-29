@@ -14,6 +14,7 @@ GA core prompt
 + GA memory
 + Galley Runtime Prompt
     = static rules (RUNTIME_PROMPT_STATIC)
+    + next-message suggestion (WORKBENCH_SUGGESTION_PROMPT, workbench and main chat)
     + session-start state block (composed per spawn)
 ```
 
@@ -203,6 +204,15 @@ Before adding, also check whether an existing section already says it: the
   differs by platform. The examples pair search with reading a hit in
   context (`session show <id> --around=<messageId>`, since 2026-10-12) and
   the list with reading a session's end (`--tail=20`).
+- **Next-Step Suggestion** — the workbench and main chat predict one
+  likely user message in the final answer. Match the user's wording and
+  constraints. A complete answer can invite a refinement, a follow-up
+  question or preparation for a pending outcome. Use an empty
+  `<next-suggestion></next-suggestion>` when the user closes the exchange,
+  the reply needs their input or consent, or the only continuation would
+  revisit a settled choice or assume a future event already happened.
+  A required silent reply stands alone. The bridge drops empty suggestions.
+  This uses the same completion as the answer. IM omits this section.
 
 ## Session-Start State Block
 
@@ -1114,6 +1124,7 @@ row.
 | Past Galley Conversations: CLI lookup, IM limits, `L4_raw_sessions` dead end | driven by observed managed-GA behavior (filesystem browsing for history); origin devlog not recorded |
 | Files You Create: full paths, once per file, inside tables too | 2026-09-09 incident (session `s-mttuo5ip-kkdb`): four files saved to `~/Downloads`, directory named once, bare filenames in a table — nothing click-to-open. Devlog [2026-09-09 reading panel](../devlog/2026-09-09-reading-panel-files-and-git-baseline.md) §补 |
 | Scheduled Tasks: no `sche_tasks` files, point to sidebar「定时」 (merged into What Only The User Changes, 2026-10-06; the sidebar pointer now comes from the About map; 2026-10-16 ruling 90: the map says 「待办」, and outside the main chat the paragraph sends the user to the assistant) | galley#31 (2026-09-28): a user migrating from external GA copied `sche_tasks/` into the managed state root and nothing fired. Reading the seeded `scheduled_task_sop.md` (`../sche_tasks/`) against the agent's cwd (`managed-ga-state/temp`) shows the managed agent would write the same dead files itself; that path is inferred, not yet seen in a transcript. Devlog [2026-10-01 GA scheduler in managed mode](../devlog/2026-10-01-ga-scheduler-managed-mode.md) |
+| Next-Step Suggestion | [2026-12-29 comparison](../../.scratch/main-chat/entry-layer-eval/suggest/README.md) on gpt-6.2-sol. The old rule proposed changing explicit reminder times and confirming a recurring task. v2 allowed an empty tag too often. v2.1 narrows that exception and restores follow-ups on drafts, translations and pending outcomes within the original byte budget. |
 | State block | 2026-07-07 session: replace "don't invent metadata, go check Settings" deflection with injected facts |
 | State block: Main Chat (id, segment start, "search, then `--around`") | main chat PRD rulings 18 and 41, ticket 03b (2026-10-12): segments leave earlier parts out of context, and the decided lookup path is the existing CLI rather than a new GA tool. Own cap `MAIN_CHAT_SECTION_BUDGET_BYTES` |
 | State block: Main Chat, carried turns (「opens with <k> exchanges from before it, the last said <time>」, 「Anything older」) | main chat PRD ruling 50, ticket 11 (2026-10-13): a new segment opens with the last 3 turns before it, and without their time the model would take what the user said hours ago as said just now. Cap raised 327 → 421 (+94 bytes) in the same diff; the text without carried turns is unchanged |

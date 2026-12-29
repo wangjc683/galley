@@ -69,6 +69,7 @@ def _no_tool(content: str) -> Any:
         '我派一个子任务去查。\n\n<subtask title="查耳机">查两款耳机的规格，交回一张表。</subtask>',
         "<subtask>一件</subtask>\n<subtask>另一件</subtask>\n",
         "红烧肉这样做……\n\n<next-suggestion>帮我把它改成电饭煲版</next-suggestion>",
+        "明早 8 点提醒你。\n<next-suggestion></next-suggestion>",
         '分头去查。\n<subtask title="a">a</subtask>\n<next-suggestion>合成一张表</next-suggestion>',
         '<next-suggestion>先查这个</next-suggestion>\n<subtask title="b">b</subtask>',
     ],

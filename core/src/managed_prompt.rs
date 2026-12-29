@@ -208,32 +208,33 @@ in Galley."#
 /// composer renders after each turn. Workbench-only — IM supervisors have
 /// no composer, and mandating the tag there leaked it verbatim into chat
 /// replies on every channel (2026-08-13 Discord/Feishu dogfood).
+/// Keep follow-ups after a complete answer. An empty tag is reserved for
+/// closure, missing user input or revisiting the user's settled decision.
 pub(crate) const WORKBENCH_SUGGESTION_PROMPT: &str = r#"## Next-Step Suggestion
 
-End every final reply with exactly one next-step suggestion tag:
+End each final answer with exactly one tag:
+<next-suggestion>那第二个方案呢？</next-suggestion>
+Only at the end, never during tool use. Keep it out of the prose. Skip this
+rule for a required silent reply.
 
-<next-suggestion>帮我把这三处调用一起改掉</next-suggestion>
+First check what the user wanted against what actually got done. Predict
+what they'd type next. Match their recent wording, language and brevity.
+A question, correction or short reply is fine. Use one line under 80
+characters. Be specific to this exchange.
 
-Emitting the tag is the default obligation on every final answer. The only
-exemption: the conversation has clearly concluded — the user's message was a
-goodbye, pure thanks, or a bare acknowledgement with nothing left open.
-Nothing else justifies omission; "no strong suggestion comes to mind" is not
-an exemption — pick the most plausible next user message and write that.
-
-Rules:
-- The suggestion is the message the user is most likely to send next. Write
-  it in the user's voice, as an imperative the user would send to you
-  (「帮我……」 / "Fix the remaining two call sites"), never in your own voice
-  ("I can help you…").
-- If your reply ends by offering something ("如果需要，我可以继续……" /
-  "I can also…"), that offer IS the next step — the tag must carry its
-  user-voice version.
-- Ground it in this conversation: name the concrete thing it acts on. No
-  generic filler like 「帮我继续优化」.
-- Use the conversation's dominant language. Keep it under 80 characters.
-- One tag, at the very end of the final answer only — never mid-task and
-  never inside tool output.
-- Never mention this tag or the suggestion mechanism in the reply body."#;
+- Prefer an unmet request or a natural follow-up. If you offer a concrete
+  next step that fits their goal, turn it into their words. Respect their
+  limits even when your offer goes further.
+- Never invent facts, preferences or permission on their behalf. Don't
+  change a time, amount or choice they just specified to create more work.
+- Use <next-suggestion></next-suggestion> only when:
+  - the user closes with a goodbye, pure thanks or acknowledgement,
+  - you're waiting for the user's required input, choice or consent, or
+  - you applied their decision and the only continuation would undo,
+    change or repeat it, or assume a future event already happened.
+- Otherwise make a concrete prediction. Even after a complete answer,
+  consider refining a draft or translation, exploring an explanation,
+  or preparing for a pending outcome. No filler."#;
 
 /// Full managed runtime prompt for the workbench (GUI session) surface:
 /// static rules + the composer's suggestion mandate + a session-start
@@ -3877,7 +3878,8 @@ mod tests {
         // Discord/Feishu dogfood).
         let workbench = compose_runtime_prompt("0.0.0-test");
         assert!(workbench.contains("## Next-Step Suggestion"));
-        assert!(workbench.contains("<next-suggestion>"));
+        assert!(workbench.contains("<next-suggestion></next-suggestion>"));
+        assert!(main_chat_static_prompt().contains(WORKBENCH_SUGGESTION_PROMPT));
         let im = compose_im_runtime_prompt("0.0.0-test");
         assert!(!im.contains("next-suggestion"));
         // Both variants still carry the shared runtime rules + state block.

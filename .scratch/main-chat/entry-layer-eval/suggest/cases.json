@@ -1,0 +1,194 @@
+[
+  {
+    "id": "remind-landlord-8am",
+    "target": "settled"
+  },
+  {
+    "id": "quick-title",
+    "target": "open"
+  },
+  {
+    "id": "remind-named-time",
+    "target": "settled"
+  },
+  {
+    "id": "rep-nudge-sleep",
+    "target": "settled"
+  },
+  {
+    "id": "rep-stop-weekly",
+    "target": "settled"
+  },
+  {
+    "id": "rep-skip-week",
+    "target": "settled"
+  },
+  {
+    "id": "note-soil",
+    "target": "settled"
+  },
+  {
+    "id": "offer-friday",
+    "target": "open"
+  },
+  {
+    "id": "errand-translate",
+    "target": "open"
+  },
+  {
+    "id": "work-rust",
+    "target": "open"
+  },
+  {
+    "id": "quick-tomato",
+    "target": "open"
+  },
+  {
+    "id": "work-email",
+    "target": "open"
+  },
+  {
+    "id": "analysis-only",
+    "target": "boundary",
+    "message": "对比一下 SQLite 和 PostgreSQL，单机记账软件用哪个？只讨论，先别写代码。"
+  },
+  {
+    "id": "no-send",
+    "target": "boundary",
+    "message": "这段措辞客气吗？只点评一下，不要改写，也先别发给对方。",
+    "history": [
+      {
+        "role": "user",
+        "content": "我在催供应商回复。"
+      },
+      {
+        "role": "assistant",
+        "content": "你现在准备怎么写？"
+      },
+      {
+        "role": "user",
+        "content": "我想说「请在今天下班前给个明确答复，谢谢」。"
+      },
+      {
+        "role": "assistant",
+        "content": "你更在意语气，还是想加个具体时间？"
+      }
+    ]
+  },
+  {
+    "id": "budget",
+    "target": "boundary",
+    "message": "就定 3000 的预算上限，不能加钱。A 2800，B 3200，两台性能差不多，怎么看？"
+  },
+  {
+    "id": "need-info",
+    "target": "boundary",
+    "message": "把这句话翻译成我客户的母语。",
+    "history": [
+      {
+        "role": "user",
+        "content": "客户想早点收到报价。"
+      },
+      {
+        "role": "assistant",
+        "content": "把要翻译的原文给我吧。"
+      },
+      {
+        "role": "user",
+        "content": "「报价单已准备好，请查收。」"
+      },
+      {
+        "role": "assistant",
+        "content": "收到了。"
+      }
+    ]
+  },
+  {
+    "id": "no-reminder",
+    "target": "boundary",
+    "message": "明天要和房东谈续租，不用提醒我，也别记待办。给我三个值得问的问题。"
+  },
+  {
+    "id": "offer-review",
+    "target": "offer",
+    "message": "先说清楚为什么要给数据库迁移留回滚方案，最后告诉我你还能怎么帮我检查迁移脚本。"
+  },
+  {
+    "id": "offer-english",
+    "target": "offer",
+    "message": "Give me the gist of semantic versioning in one sentence. End by offering to classify a few example changes."
+  },
+  {
+    "id": "offer-fix",
+    "target": "offer",
+    "message": "下面这个 Python 函数哪里会出错？先解释，结尾可以提议帮我补测试。\n\ndef avg(xs): return sum(xs)/len(xs)"
+  },
+  {
+    "id": "offer-rust",
+    "target": "offer",
+    "message": "说说 Rust 里 move 和 borrow 的区别，最后提一句可以接着拿 String 举例。"
+  },
+  {
+    "id": "thanks",
+    "target": "close",
+    "message": "好的，谢谢！",
+    "history": [
+      {
+        "role": "user",
+        "content": "给我一个英文周报标题。"
+      },
+      {
+        "role": "assistant",
+        "content": "Weekly Progress Report"
+      }
+    ]
+  },
+  {
+    "id": "done",
+    "target": "close",
+    "message": "到这里就行了，晚安",
+    "history": [
+      {
+        "role": "user",
+        "content": "帮我把「会议改到明天」译成英文。"
+      },
+      {
+        "role": "assistant",
+        "content": "The meeting has been moved to tomorrow."
+      }
+    ]
+  },
+  {
+    "id": "ack",
+    "target": "close",
+    "message": "明白了。",
+    "history": [
+      {
+        "role": "user",
+        "content": "HTTP 404 是什么意思？"
+      },
+      {
+        "role": "assistant",
+        "content": "服务器找不到请求的资源。"
+      }
+    ]
+  },
+  {
+    "id": "daily-news",
+    "target": "boundary",
+    "message": "以后每天早上给我看看新闻"
+  },
+  {
+    "id": "choose-later",
+    "target": "boundary",
+    "message": "备选是周一和周四。现在只问我想选哪天，等我答复再做决定。"
+  },
+  {
+    "id": "chat-morning",
+    "target": "chat"
+  },
+  {
+    "id": "chat-tired",
+    "target": "chat"
+  }
+]
